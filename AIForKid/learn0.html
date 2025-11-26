@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>第一站·图像分类数据标注</title>
+    <link rel="stylesheet" href="learn0.css">
+</head>
+<body>
+    <div class="app-shell">
+        <!-- 头部 -->
+        <div class="app-header">
+            <div class="app-title">
+                <span class="title-icon">🤖</span>
+                第一站：图像分类模型
+                <span class="badge">数据标注中心</span>
+            </div>
+            <div class="app-header-right">
+                拖拽分类 · 数据标注 · 模型准备
+            </div>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="app-main">
+            <!-- 分类区域 -->
+            <div class="main-panel">
+                <!-- 说明卡片 -->
+                <div class="instruction-card">
+                    <div class="section-header">
+                        <span class="section-dot"></span>
+                        <span>任务说明</span>
+                    </div>
+                    <div class="instruction-text">
+                        请将下方的<strong>16张图片</strong>拖拽到对应的分类区域（"猫"或"狗"），完成分类后点击"开始训练"按钮，进入模型训练阶段！
+                    </div>
+                </div>
+
+                <!-- 分类区域 -->
+                <div class="classification-area">
+                    <div class="category-zone" id="cat-zone" data-category="cat">
+                        <div class="zone-header">
+                            <span class="zone-icon">🐱</span>
+                            <span class="zone-title">猫</span>
+                            <span class="zone-count" id="cat-count">0</span>
+                        </div>
+                        <div class="zone-content" id="cat-content"></div>
+                    </div>
+
+                    <div class="category-zone" id="dog-zone" data-category="dog">
+                        <div class="zone-header">
+                            <span class="zone-icon">🐶</span>
+                            <span class="zone-title">狗</span>
+                            <span class="zone-count" id="dog-count">0</span>
+                        </div>
+                        <div class="zone-content" id="dog-content"></div>
+                    </div>
+                </div>
+
+                <!-- 图片卡片区域 -->
+                <div class="cards-area">
+                    <div class="section-header">
+                        <span class="section-dot"></span>
+                        <span>待分类图片</span>
+                    </div>
+                    <div class="cards-container" id="cards-container">
+                        <!-- 动态生成卡片 -->
+                    </div>
+                </div>
+
+                <!-- 控制按钮 -->
+                <div class="control-section" id="control-section">
+                    <button class="btn btn-primary" id="start-training-btn" disabled>
+                        <span class="btn-icon">🚀</span>
+                        开始训练
+                    </button>
+                    <button class="btn btn-secondary" id="reset-btn">
+                        <span class="btn-icon">🔄</span>
+                        重新分类
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="learn0.js"></script>
+</body>
+</html>

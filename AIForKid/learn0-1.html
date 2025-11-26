@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>第二站·表情识别数据标注</title>
+    <link rel="stylesheet" href="learn0-1.css">
+</head>
+<body>
+    <div class="app-shell">
+        <!-- 头部 -->
+        <div class="app-header">
+            <div class="app-title">
+                <span class="title-icon">😐</span>
+                第二站：表情识别模型
+                <span class="badge">数据采集中心</span>
+            </div>
+            <div class="app-header-right">
+                摄像头采集 · 情绪标注 · 模型准备
+            </div>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="app-main">
+            
+            <!-- 左侧：采集区域 -->
+            <div class="capture-panel">
+                <div class="panel-header">
+                    <span class="section-dot"></span>
+                    <span>图像采集</span>
+                </div>
+                
+                <div class="camera-container">
+                    <video id="camera-video" autoplay playsinline muted></video>
+                    <canvas id="capture-canvas" style="display: none;"></canvas>
+                    
+                    <!-- 引导遮罩 -->
+                    <div class="camera-overlay" id="camera-overlay">
+                        <div class="face-guide"></div>
+                        <div class="overlay-text">请打开摄像头并将人脸对齐虚线框</div>
+                    </div>
+                </div>
+
+                <div class="control-bar">
+                    <button class="btn btn-secondary" id="open-camera-btn">
+                        <span class="btn-icon">📷</span>
+                        打开摄像头
+                    </button>
+                    <button class="btn btn-primary" id="capture-btn" disabled>
+                        <span class="btn-icon">⏺</span>
+                        记录表情
+                    </button>
+                </div>
+            </div>
+
+            <!-- 右侧：标注区域 -->
+            <div class="annotation-panel">
+                <div class="panel-header">
+                    <span class="section-dot"></span>
+                    <span>表情数据标注 (0/6)</span>
+                </div>
+                
+                <div class="cards-list" id="cards-list">
+                    <!-- 预留6个卡片位置 -->
+                    <!-- 卡片内容将由JS生成或预填充 -->
+                </div>
+
+                <div class="submit-section">
+                    <button class="btn btn-primary" id="start-training-btn" disabled>
+                        <span class="btn-icon">🚀</span>
+                        开始训练
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script src="learn0-1.js"></script>
+</body>
+</html>
+

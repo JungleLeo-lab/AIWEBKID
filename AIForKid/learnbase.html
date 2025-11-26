@@ -1,0 +1,4979 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>第一站·图像分类模型训练</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- TensorFlow.js & COCO-SSD 模型 -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.2"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: radial-gradient(circle at top left, #1b2b4a 0%, #060b16 40%, #05060a 100%);
+            color: #f5f7ff;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* 卡片容器 */
+        .app-shell {
+            width: 95vw;
+            height: 92vh;
+            background: linear-gradient(135deg, rgba(24, 32, 52, 0.98), rgba(8, 12, 24, 0.98));
+            border-radius: 24px;
+            box-shadow:
+                0 24px 60px rgba(0, 0, 0, 0.7),
+                0 0 0 1px rgba(255, 255, 255, 0.04);
+            padding: 18px 20px;
+            display: flex;
+            flex-direction: column;
+            backdrop-filter: blur(20px);
+            position: relative;
+            z-index: 2;
+            overflow: hidden;
+        }
+
+        /* 星空背景 */
+        .stars {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .star {
+            position: absolute;
+            width: 2px;
+            height: 2px;
+            background: #fff;
+            border-radius: 50%;
+            animation: twinkle 3s infinite;
+        }
+
+        @keyframes twinkle {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 1; }
+        }
+
+        /* 主容器 */
+        .container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            z-index: 2;
+        }
+
+        /* 主内容区布局 */
+        .main-layout {
+            flex: 1;
+            display: flex;
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        /* 左侧主区域 */
+        .main-content-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        /* 顶部标题 */
+        .app-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            flex-shrink: 0;
+        }
+
+        .app-title {
+            font-size: 20px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #e0e6ff;
+        }
+
+        .title-icon {
+            font-size: 24px;
+        }
+
+        .badge {
+            font-size: 12px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: linear-gradient(120deg, #1f9fff, #19e3c8);
+            color: #020307;
+            font-weight: 500;
+        }
+
+        .app-header-right {
+            font-size: 12px;
+            color: #97a5d9;
+            opacity: 0.9;
+        }
+
+        .progress-container {
+            height: 8px;
+            border-radius: 999px;
+            background: rgba(6, 14, 36, 0.95);
+            overflow: hidden;
+            box-shadow: inset 0 0 0 1px rgba(108, 150, 240, 0.8);
+            position: relative;
+        }
+
+        .progress-bar {
+            height: 100%;
+            width: 0%;
+            border-radius: inherit;
+            background: linear-gradient(90deg, #3ff0ff, #58ffb9, #ffc857);
+            box-shadow:
+                0 0 18px rgba(111, 246, 255, 0.9),
+                0 0 30px rgba(210, 255, 189, 0.8);
+            transition: width 0.15s linear;
+            will-change: width;
+        }
+
+        /* 主内容区 - 横向布局 */
+        .main-content {
+            flex: 1;
+            display: flex;
+            position: relative;
+            min-height: 0;
+            gap: 20px;
+            padding: 20px;
+        }
+
+        /* 左侧区域：3D视窗 + 时间轴 */
+        .left-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            min-width: 0;
+        }
+
+        /* 3D可视化区域 - 带边框 */
+        .visualization-area {
+            flex: 1;
+            position: relative;
+            background: rgba(10, 14, 39, 0.95);
+            border: 2px solid #4ef2ff;
+            border-radius: 16px;
+            box-shadow:
+                0 0 30px rgba(78, 242, 255, 0.4),
+                inset 0 0 20px rgba(78, 242, 255, 0.1);
+            overflow: hidden;
+            min-height: 280px;
+            max-height: 320px;
+        }
+
+        .visualization-controls {
+            position: absolute;
+            bottom: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 24px;
+            border-radius: 999px;
+            background: rgba(6, 14, 36, 0.8);
+            border: 1px solid rgba(78, 242, 255, 0.6);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            box-shadow:
+                0 0 20px rgba(78, 242, 255, 0.5),
+                inset 0 0 10px rgba(78, 242, 255, 0.15);
+            z-index: 15;
+        }
+
+        #neuralNetworkCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* 输入数据区域 - 3D卡片样式 */
+        .input-area {
+            position: absolute;
+            left: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 220px;
+            z-index: 10;
+        }
+
+        .input-3d-card {
+            background: rgba(10, 14, 39, 0.95);
+            border: 2px solid #4ef2ff;
+            border-radius: 16px;
+            padding: 16px;
+            box-shadow:
+                0 0 20px rgba(78, 242, 255, 0.4),
+                inset 0 0 10px rgba(78, 242, 255, 0.1),
+                0 8px 32px rgba(0, 0, 0, 0.3);
+            transform: perspective(1000px) rotateY(-8deg);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .input-3d-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(78, 242, 255, 0.1), transparent);
+            transition: left 0.5s;
+        }
+
+        .input-3d-card:hover {
+            transform: perspective(1000px) rotateY(-5deg) translateZ(10px);
+            box-shadow:
+                0 0 30px rgba(78, 242, 255, 0.6),
+                inset 0 0 15px rgba(78, 242, 255, 0.2),
+                0 12px 48px rgba(0, 0, 0, 0.4);
+        }
+
+        .input-3d-card:hover::before {
+            left: 100%;
+        }
+
+        .input-3d-title {
+            font-size: 12px;
+            color: #9fb4ff;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        .input-3d-content {
+            font-size: 13px;
+            color: #4ef2ff;
+            line-height: 1.4;
+            text-align: center;
+            font-weight: 500;
+            margin-bottom: 12px;
+        }
+
+        .input-3d-portal {
+            width: 80px;
+            height: 80px;
+            border: 2px solid #4ef2ff;
+            border-radius: 12px;
+            background: radial-gradient(circle, rgba(78, 242, 255, 0.2) 0%, transparent 70%);
+            box-shadow:
+                0 0 15px rgba(78, 242, 255, 0.5),
+                inset 0 0 15px rgba(78, 242, 255, 0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 36px;
+            animation: portalPulse 2s ease-in-out infinite;
+            position: relative;
+            overflow: hidden;
+            margin: 0 auto;
+        }
+
+        /* 输出结果区域 - 3D卡片样式 */
+        .output-area {
+            position: absolute;
+            right: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 220px;
+            z-index: 10;
+        }
+
+        .output-3d-card {
+            background: rgba(10, 14, 39, 0.95);
+            border: 2px solid #ff6bff;
+            border-radius: 16px;
+            padding: 16px;
+            box-shadow:
+                0 0 20px rgba(255, 107, 255, 0.4),
+                inset 0 0 10px rgba(255, 107, 255, 0.1),
+                0 8px 32px rgba(0, 0, 0, 0.3);
+            transform: perspective(1000px) rotateY(8deg);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .output-3d-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 107, 255, 0.1), transparent);
+            transition: left 0.5s;
+        }
+
+        .output-3d-card:hover {
+            transform: perspective(1000px) rotateY(5deg) translateZ(10px);
+            box-shadow:
+                0 0 30px rgba(255, 107, 255, 0.6),
+                inset 0 0 15px rgba(255, 107, 255, 0.2),
+                0 12px 48px rgba(0, 0, 0, 0.4);
+        }
+
+        .output-3d-card:hover::before {
+            left: 100%;
+        }
+
+        .output-3d-title {
+            font-size: 12px;
+            color: #ffb4e6;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        .output-3d-content {
+            font-size: 13px;
+            color: #ff6bff;
+            line-height: 1.4;
+            text-align: center;
+            font-weight: 500;
+            margin-bottom: 12px;
+        }
+
+        .output-3d-result {
+            font-size: 48px;
+            color: #ff6bff;
+            text-align: center;
+            font-weight: 700;
+            text-shadow: 0 0 20px rgba(255, 107, 255, 0.8);
+            animation: resultGlow 2s ease-in-out infinite;
+        }
+
+        @keyframes resultGlow {
+            0%, 100% {
+                text-shadow: 0 0 20px rgba(255, 107, 255, 0.8);
+                transform: scale(1);
+            }
+            50% {
+                text-shadow: 0 0 30px rgba(255, 107, 255, 1), 0 0 40px rgba(255, 107, 255, 0.6);
+                transform: scale(1.05);
+            }
+        }
+
+        .output-display {
+            background: rgba(10, 14, 39, 0.9);
+            border: 2px solid #ff6bff;
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 
+                0 0 30px rgba(255, 107, 255, 0.6),
+                inset 0 0 20px rgba(255, 107, 255, 0.1);
+            text-align: center;
+        }
+
+        .output-title {
+            font-size: 16px;
+            color: #ff6bff;
+            margin-bottom: 15px;
+            text-shadow: 0 0 10px rgba(255, 107, 255, 0.8);
+        }
+
+        .output-result {
+            font-size: 72px;
+            font-weight: 700;
+            color: #ff6bff;
+            text-shadow: 
+                0 0 20px rgba(255, 107, 255, 1),
+                0 0 40px rgba(255, 107, 255, 0.6);
+            margin-bottom: 10px;
+            animation: resultPulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes resultPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+
+        .output-label {
+            font-size: 14px;
+            color: #9fb4ff;
+        }
+
+        /* 时间轴区域 */
+        .timeline-area {
+            background: rgba(10, 14, 39, 0.8);
+            border-top: 2px solid rgba(78, 242, 255, 0.4);
+            padding: 15px;
+            min-height: 160px;
+            max-height: 180px;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+
+        .timeline-controls {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+
+        .start-training-btn {
+            background: rgba(10, 14, 39, 0.95);
+            border: 2px solid #4ef2ff;
+            border-radius: 6px;
+            padding: 8px 16px;
+            color: #4ef2ff;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 
+                0 0 20px rgba(78, 242, 255, 0.6),
+                inset 0 0 15px rgba(78, 242, 255, 0.2);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .start-training-btn:hover {
+            background: rgba(78, 242, 255, 0.2);
+            box-shadow: 
+                0 0 30px rgba(78, 242, 255, 1),
+                inset 0 0 20px rgba(78, 242, 255, 0.3);
+            transform: translateY(-2px);
+        }
+
+        .start-training-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .timeline-btn {
+            background: rgba(10, 14, 39, 0.95);
+            border: 2px solid #4ef2ff;
+            border-radius: 6px;
+            padding: 6px 12px;
+            color: #4ef2ff;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow:
+                0 0 15px rgba(78, 242, 255, 0.4),
+                inset 0 0 10px rgba(78, 242, 255, 0.1);
+        }
+
+        .timeline-btn:hover:not(:disabled) {
+            background: rgba(78, 242, 255, 0.2);
+            box-shadow: 
+                0 0 25px rgba(78, 242, 255, 0.8),
+                inset 0 0 15px rgba(78, 242, 255, 0.2);
+            transform: translateY(-2px);
+        }
+
+        .timeline-btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        .timeline-step-info {
+            color: #9fb4ff;
+            font-size: 14px;
+            min-width: 200px;
+            text-align: center;
+        }
+
+        /* 时间轴步骤显示 */
+        /* 时间轴进度条 - 参考learn0样式 - 两层进度条 */
+        .timeline-progress {
+            width: 100%;
+            margin-top: 8px;
+            position: relative;
+        }
+
+        /* 大的进度条：Epoch 和 Step 总体进度 */
+        .timeline-progress-top-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            color: #9fb0ff;
+            margin-bottom: 8px;
+            gap: 12px;
+        }
+
+        .timeline-progress-bar-container {
+            height: 10px;
+            border-radius: 999px;
+            background: rgba(6, 14, 36, 0.95);
+            position: relative;
+            overflow: hidden;
+            box-shadow: inset 0 0 0 1px rgba(108, 150, 240, 0.8);
+        }
+
+        .timeline-progress-bar {
+            height: 100%;
+            width: 0%;
+            border-radius: inherit;
+            background: linear-gradient(90deg, #3ff0ff, #58ffb9, #ffc857);
+            box-shadow:
+                0 0 18px rgba(111, 246, 255, 0.8),
+                0 0 40px rgba(210, 255, 189, 0.6);
+            transition: width 0.05s linear;
+            will-change: width;
+        }
+
+        .timeline-progress-status {
+            font-size: 12px;
+            color: #d6e2ff;
+            font-family: "JetBrains Mono", "SF Mono", Menlo, monospace;
+            letter-spacing: 0.5px;
+            text-shadow: 0 0 10px rgba(78, 242, 255, 0.4);
+            white-space: nowrap;
+        }
+
+        .timeline-epoch-scale {
+            margin-top: 4px;
+            height: 26px;
+            border-radius: 10px;
+            background:
+                repeating-linear-gradient(
+                    to right,
+                    rgba(190, 209, 255, 0.2) 0,
+                    rgba(190, 209, 255, 0.2) 1px,
+                    transparent 1px,
+                    transparent 18px
+                );
+            position: relative;
+            overflow: hidden;
+        }
+
+        .timeline-epoch-labels {
+            position: absolute;
+            inset: 4px 6px 2px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            font-size: 9px;
+            color: rgba(170, 186, 255, 0.85);
+            pointer-events: none;
+        }
+
+        .timeline-epoch-indicator {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: linear-gradient(to bottom, #3bf1ff, #ffffff);
+            box-shadow:
+                0 0 12px rgba(123, 241, 255, 0.9),
+                0 0 22px rgba(255, 255, 255, 0.9);
+            pointer-events: none;
+            left: 0%;
+            transition: left 0.05s linear;
+            will-change: left;
+        }
+
+        .timeline-epoch-indicator-head {
+            position: absolute;
+            top: -6px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 10px;
+            height: 6px;
+            background: radial-gradient(circle at top, #ffffff, #40f4ff);
+            clip-path: polygon(50% 0, 100% 100%, 0 100%);
+            box-shadow: 0 0 10px rgba(125, 244, 255, 0.95);
+        }
+
+        .timeline-step-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            color: #bcc7ff;
+            opacity: 0.9;
+            margin-top: 8px;
+        }
+
+
+        /* 右侧信息栏 */
+        .info-sidebar {
+            width: 350px;
+            background: rgba(10, 14, 39, 0.95);
+            border-left: 2px solid rgba(78, 242, 255, 0.4);
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .info-sidebar-header {
+            font-size: 18px;
+            font-weight: 700;
+            color: #4ef2ff;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid rgba(78, 242, 255, 0.3);
+            text-shadow: 0 0 10px rgba(78, 242, 255, 0.8);
+        }
+
+        .neuron-info-display {
+            color: #c6d2ff;
+        }
+
+        .neuron-info-section {
+            margin-bottom: 20px;
+        }
+
+        .neuron-info-label {
+            font-size: 12px;
+            color: #9fb4ff;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 8px;
+        }
+
+        .neuron-info-value {
+            font-size: 14px;
+            color: #4ef2ff;
+            font-family: "JetBrains Mono", "SF Mono", Menlo, monospace;
+            margin-bottom: 15px;
+            line-height: 1.6;
+        }
+
+        .neuron-info-description {
+            font-size: 13px;
+            color: #c6d2ff;
+            line-height: 1.8;
+            background: rgba(78, 242, 255, 0.05);
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 3px solid #4ef2ff;
+        }
+
+        .no-neuron-selected {
+            text-align: center;
+            color: #9fb4ff;
+            padding: 40px 20px;
+            font-size: 14px;
+            line-height: 1.8;
+        }
+
+        /* 神经元封面 */
+        .neuron-cover {
+            width: 100%;
+            height: 200px;
+            background: radial-gradient(circle, rgba(78, 242, 255, 0.1) 0%, rgba(10, 14, 39, 0.8) 100%);
+            border: 2px solid rgba(78, 242, 255, 0.4);
+            border-radius: 12px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .neuron-cover-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .neuron-params {
+            background: rgba(78, 242, 255, 0.05);
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 15px;
+            border: 1px solid rgba(78, 242, 255, 0.2);
+        }
+
+        .neuron-param-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(78, 242, 255, 0.1);
+        }
+
+        .neuron-param-item:last-child {
+            border-bottom: none;
+        }
+
+        .neuron-param-label {
+            font-size: 12px;
+            color: #9fb4ff;
+        }
+
+        .neuron-param-value {
+            font-size: 13px;
+            color: #4ef2ff;
+            font-family: "JetBrains Mono", "SF Mono", Menlo, monospace;
+            font-weight: 600;
+        }
+
+        .pseudocode-flow {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(4, auto);
+            gap: 15px 10px;
+            position: relative;
+            overflow: visible;
+            max-width: 100%;
+            justify-items: center;
+            align-items: start;
+        }
+        
+        .code-arrow.skip-arrow {
+            pointer-events: none;
+        }
+
+        .code-card {
+            background: rgba(10, 14, 39, 0.95);
+            border: 2px solid #4ef2ff;
+            border-radius: 12px;
+            padding: 12px 16px;
+            width: 100%;
+            max-width: 220px;
+            box-shadow:
+                0 0 20px rgba(78, 242, 255, 0.4),
+                inset 0 0 10px rgba(78, 242, 255, 0.1);
+            transition: all 0.3s ease;
+            opacity: 0.4;
+            position: relative;
+        }
+
+        .code-card.active {
+            opacity: 1;
+            border-color: #ff6bff;
+            box-shadow: 
+                0 0 30px rgba(255, 107, 255, 0.8),
+                inset 0 0 20px rgba(255, 107, 255, 0.2);
+            transform: scale(1.05);
+        }
+
+        .code-card-title {
+            font-size: 11px;
+            color: #9fb4ff;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        .code-card-content {
+            font-size: 13px;
+            color: #4ef2ff;
+            line-height: 1.4;
+            text-align: center;
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+
+        .code-card.active .code-card-content {
+            color: #ff6bff;
+        }
+
+        .code-card-explanation {
+            font-size: 11px;
+            color: #9fb4ff;
+            line-height: 1.4;
+            text-align: left;
+            margin-top: 6px;
+            padding-top: 6px;
+            border-top: 1px solid rgba(78, 242, 255, 0.2);
+        }
+
+        /* 动态连接线容器 */
+        .flow-connections {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+            overflow: visible;
+        }
+
+        .flow-path {
+            fill: none;
+            stroke-width: 4;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            /* 移除 transition: all 以避免与 JS 逐帧更新冲突 */
+            /* transition: all 0.3s ease; */
+            filter: drop-shadow(0 0 4px rgba(78, 242, 255, 0.5));
+        }
+
+        .flow-path.active {
+            /* 激活时增加更强的发光滤镜 */
+            filter: drop-shadow(0 0 8px rgba(255, 107, 255, 0.8)) drop-shadow(0 0 15px rgba(255, 107, 255, 0.4));
+        }
+
+        .flow-path-bg {
+            fill: none;
+            stroke: #4ef2ff;
+            stroke-width: 3;
+            stroke-opacity: 0.1;
+            stroke-dasharray: 8 4;
+        }
+        
+        /* 霓虹流光动画元素 - 头部高亮光点 */
+        .flow-tip {
+            fill: #fff;
+            filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 10px #ff6bff) drop-shadow(0 0 20px #ff6bff);
+            opacity: 0;
+            pointer-events: none;
+        }
+        
+        .flow-arrowhead {
+            fill: #4ef2ff;
+            transition: all 0.3s ease;
+            transform-origin: center;
+            transform-box: fill-box; /* 关键：确保变换基于自身中心 */
+        }
+
+        .flow-arrowhead.active {
+            fill: #ff6bff;
+            filter: drop-shadow(0 0 8px #ff6bff);
+            animation: arrowPulse 1s infinite alternate; /* 调整脉冲速度 */
+        }
+        
+        @keyframes arrowPulse {
+            0% { transform: scale(1); filter: drop-shadow(0 0 5px #ff6bff); }
+            100% { transform: scale(1.3); filter: drop-shadow(0 0 15px #ff6bff); }
+        }
+
+        /* 错误指示 */
+        .error-indicator {
+            position: absolute;
+            top: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 48px;
+            color: #ff4444;
+            text-shadow: 
+                0 0 20px rgba(255, 68, 68, 1),
+                0 0 40px rgba(255, 68, 68, 0.6);
+            animation: errorShake 0.5s ease-in-out;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .error-indicator.show {
+            opacity: 1;
+        }
+
+        @keyframes errorShake {
+            0%, 100% { transform: translateX(-50%) rotate(0deg); }
+            25% { transform: translateX(-50%) rotate(-10deg); }
+            75% { transform: translateX(-50%) rotate(10deg); }
+        }
+
+        /* 场景标题 */
+        .scene-title {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 24px;
+            font-weight: 700;
+            color: #4ef2ff;
+            text-shadow: 
+                0 0 20px rgba(78, 242, 255, 0.8),
+                0 0 40px rgba(78, 242, 255, 0.4);
+            z-index: 10;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+
+        .scene-title.show {
+            opacity: 1;
+        }
+
+        /* 控制按钮 */
+        .control-buttons {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            gap: 10px;
+            z-index: 10;
+        }
+
+        .control-btn {
+            background: rgba(10, 14, 39, 0.95);
+            border: 2px solid #4ef2ff;
+            border-radius: 8px;
+            padding: 8px 16px;
+            color: #4ef2ff;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 
+                0 0 15px rgba(78, 242, 255, 0.4),
+                inset 0 0 10px rgba(78, 242, 255, 0.1);
+        }
+
+        .control-btn:hover {
+            background: rgba(78, 242, 255, 0.2);
+            box-shadow: 
+                0 0 25px rgba(78, 242, 255, 0.8),
+                inset 0 0 15px rgba(78, 242, 255, 0.2);
+            transform: translateY(-2px);
+        }
+
+        .control-btn.paused {
+            border-color: #ff6bff;
+            color: #ff6bff;
+        }
+
+        /* 神经元信息卡片 */
+        .neuron-info-card {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(10, 14, 39, 0.98);
+            border: 2px solid #4ef2ff;
+            border-radius: 20px;
+            padding: 30px;
+            max-width: 500px;
+            box-shadow: 
+                0 0 40px rgba(78, 242, 255, 0.8),
+                inset 0 0 30px rgba(78, 242, 255, 0.2);
+            z-index: 1000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+            backdrop-filter: blur(20px);
+        }
+
+        .neuron-info-card.show {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        .neuron-info-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid rgba(78, 242, 255, 0.3);
+        }
+
+        .neuron-info-title {
+            font-size: 20px;
+            font-weight: 700;
+            color: #4ef2ff;
+            text-shadow: 0 0 15px rgba(78, 242, 255, 0.8);
+        }
+
+        .neuron-info-close {
+            background: transparent;
+            border: 2px solid #4ef2ff;
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            color: #4ef2ff;
+            font-size: 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+        }
+
+        .neuron-info-close:hover {
+            background: rgba(78, 242, 255, 0.2);
+            transform: rotate(90deg);
+        }
+
+        .neuron-info-content {
+            color: #c6d2ff;
+            line-height: 1.8;
+        }
+
+        .neuron-info-item {
+            margin-bottom: 15px;
+        }
+
+        .neuron-info-label {
+            font-size: 13px;
+            color: #9fb4ff;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .neuron-info-value {
+            font-family: "JetBrains Mono", "SF Mono", Menlo, monospace;
+            font-size: 14px;
+            color: #4ef2ff;
+            margin-bottom: 10px;
+        }
+
+        .neuron-info-description {
+            font-size: 14px;
+            color: #c6d2ff;
+            line-height: 1.6;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(78, 242, 255, 0.2);
+        }
+
+        /* 控制按钮 */
+        .control-panel {
+            position: absolute;
+            top: 100px;
+            right: 20px;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .control-btn {
+            background: rgba(10, 14, 39, 0.95);
+            border: 2px solid #4ef2ff;
+            border-radius: 10px;
+            padding: 10px 20px;
+            color: #4ef2ff;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 
+                0 0 15px rgba(78, 242, 255, 0.4),
+                inset 0 0 10px rgba(78, 242, 255, 0.1);
+            transition: all 0.3s ease;
+        }
+
+        .control-btn:hover {
+            background: rgba(78, 242, 255, 0.1);
+            box-shadow: 
+                0 0 25px rgba(78, 242, 255, 0.8),
+                inset 0 0 15px rgba(78, 242, 255, 0.2);
+            transform: translateY(-2px);
+        }
+
+        .control-btn.paused {
+            border-color: #ff6bff;
+            color: #ff6bff;
+        }
+
+        /* 体验模态框样式 */
+        .experience-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(10px);
+            z-index: 2000;
+            display: none; /* 默认隐藏 */
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .experience-modal.show {
+            opacity: 1;
+        }
+
+        .experience-content {
+            width: 90%;
+            max-width: 900px;
+            background: rgba(15, 20, 40, 0.95);
+            border: 2px solid #4ef2ff;
+            border-radius: 24px;
+            padding: 24px;
+            box-shadow: 0 0 60px rgba(78, 242, 255, 0.2);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            position: relative;
+        }
+
+        .experience-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-bottom: 16px;
+            border-bottom: 1px solid rgba(78, 242, 255, 0.2);
+        }
+
+        .experience-title {
+            font-size: 24px;
+            font-weight: 700;
+            color: #4ef2ff;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-shadow: 0 0 15px rgba(78, 242, 255, 0.5);
+        }
+
+        .close-btn {
+            background: rgba(10, 14, 39, 0.95);
+            border: 1px solid #ff4444;
+            border-radius: 6px;
+            padding: 6px 12px;
+            color: #ff4444;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .close-btn:hover {
+            background: rgba(255, 68, 68, 0.1);
+            transform: translateY(-2px);
+            box-shadow: 0 0 15px rgba(255, 68, 68, 0.4);
+        }
+
+        .restart-experience-btn {
+            background: rgba(10, 14, 39, 0.95);
+            border: 1px solid #4ef2ff;
+            border-radius: 6px;
+            padding: 6px 12px;
+            color: #4ef2ff;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .restart-experience-btn:hover {
+            background: rgba(78, 242, 255, 0.1);
+            transform: translateY(-2px);
+            box-shadow: 0 0 15px rgba(78, 242, 255, 0.4);
+        }
+
+        /* 庆祝页面 */
+        .celebration-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at center, #0a0e27 0%, #050510 100%);
+            z-index: 3000;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+
+        .celebration-overlay.show {
+            opacity: 1;
+        }
+
+        .celebration-content {
+            text-align: center;
+            z-index: 2;
+            position: relative;
+        }
+
+        .celebration-title {
+            font-size: 48px;
+            font-weight: 800;
+            background: linear-gradient(135deg, #4ef2ff, #ff6bff, #ffd700);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 24px;
+            text-shadow: 0 0 30px rgba(78, 242, 255, 0.3);
+            animation: titleFloat 3s ease-in-out infinite;
+        }
+
+        @keyframes titleFloat {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        .celebration-text {
+            font-size: 24px;
+            color: #c6d2ff;
+            margin-bottom: 40px;
+        }
+
+        .celebration-btn {
+            background: linear-gradient(90deg, #4ef2ff, #1f9eff);
+            border: none;
+            padding: 12px 32px;
+            border-radius: 99px;
+            color: #050810;
+            font-size: 18px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(78, 242, 255, 0.6);
+            transition: all 0.3s ease;
+        }
+
+        .celebration-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 30px rgba(78, 242, 255, 0.8);
+        }
+
+        #fireworksCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        .camera-viewport {
+            width: 100%;
+            aspect-ratio: 16/9;
+            background: #050810;
+            border-radius: 16px;
+            overflow: hidden;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid rgba(78, 242, 255, 0.1);
+        }
+
+        .camera-placeholder {
+            text-align: center;
+            color: #9fb4ff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .placeholder-icon {
+            font-size: 64px;
+            margin-bottom: 8px;
+            opacity: 0.8;
+        }
+
+        .placeholder-text {
+            font-size: 16px;
+            max-width: 300px;
+            line-height: 1.5;
+            margin-bottom: 8px;
+        }
+
+        #cameraFeed {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1); /* 镜像显示 */
+            display: none;
+        }
+
+        .recognition-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: none;
+        }
+
+        .scan-frame {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 60%;
+            height: 70%;
+            border: 2px dashed rgba(78, 242, 255, 0.3);
+            border-radius: 24px;
+            box-shadow: 0 0 0 9999px rgba(0, 5, 15, 0.6); /* 聚焦遮罩 */
+        }
+
+        /* 扫描框四角装饰 */
+        .scan-frame::before, .scan-frame::after {
+            content: '';
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            border-color: #4ef2ff;
+            border-style: solid;
+            transition: all 0.3s;
+        }
+
+        .scan-frame::before {
+            top: -2px;
+            left: -2px;
+            border-width: 4px 0 0 4px;
+            border-radius: 20px 0 0 0;
+        }
+
+        .scan-frame::after {
+            bottom: -2px;
+            right: -2px;
+            border-width: 0 4px 4px 0;
+            border-radius: 0 0 20px 0;
+        }
+
+        .scan-corner-tr, .scan-corner-bl {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            border-color: #4ef2ff;
+            border-style: solid;
+        }
+
+        .scan-corner-tr {
+            top: -2px;
+            right: -2px;
+            border-width: 4px 4px 0 0;
+            border-radius: 0 20px 0 0;
+        }
+
+        .scan-corner-bl {
+            bottom: -2px;
+            left: -2px;
+            border-width: 0 0 4px 4px;
+            border-radius: 0 0 0 20px;
+        }
+
+        .scan-line {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #4ef2ff, transparent);
+            box-shadow: 0 0 10px #4ef2ff;
+            animation: scanMove 2s linear infinite;
+        }
+
+        @keyframes scanMove {
+            0% { top: 0; opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { top: 100%; opacity: 0; }
+        }
+
+        .result-pill {
+            position: absolute;
+            top: -60px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(10, 14, 39, 0.95);
+            border: 2px solid #4ef2ff;
+            border-radius: 16px;
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            box-shadow: 0 0 30px rgba(78, 242, 255, 0.4);
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            min-width: 200px;
+            justify-content: center;
+        }
+
+        .result-pill.cat {
+            border-color: #4ef2ff;
+            box-shadow: 0 0 40px rgba(78, 242, 255, 0.6);
+        }
+
+        .result-pill.dog {
+            border-color: #ff8c42;
+            box-shadow: 0 0 40px rgba(255, 140, 66, 0.6);
+        }
+
+        .result-emoji { font-size: 36px; animation: bounce 0.5s infinite alternate; }
+        
+        @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-4px); } }
+
+        .result-info { display: flex; flex-direction: column; }
+        .result-label { font-size: 24px; font-weight: 800; color: #fff; line-height: 1.1; }
+        .result-confidence { font-size: 13px; color: #9fb4ff; font-family: monospace; }
+
+        .instruction-hint {
+            position: absolute;
+            bottom: -40px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.6);
+            padding: 8px 16px;
+            border-radius: 99px;
+            font-size: 14px;
+            color: #ccc;
+            white-space: nowrap;
+        }
+
+    </style>
+</head>
+<body>
+    <!-- 星空背景 -->
+    <div class="stars" id="stars"></div>
+
+    <div class="app-shell">
+        <div class="container">
+            <!-- 顶部标题 -->
+            <div class="app-header">
+                <div class="app-title">
+                    <span class="title-icon">🤖</span>
+                    第一站：图像分类模型
+                    <span class="badge">模型训练中心</span>
+                </div>
+                <div class="app-header-right">
+                    拖拽分类 · 数据标注 · 模型准备
+                </div>
+            </div>
+
+            <!-- 主内容区 -->
+            <div class="main-content">
+                <!-- 左侧面板：3D视窗 + 时间轴 -->
+                <div class="left-panel">
+                    <!-- 3D可视化区域 -->
+                    <div class="visualization-area">
+                        <canvas id="neuralNetworkCanvas"></canvas>
+                        <div class="scene-title" id="sceneTitle"></div>
+                        <div class="visualization-controls">
+                            <button class="start-training-btn" id="startTrainingBtn">🚀 开始训练</button>
+                            <button class="timeline-btn" id="pauseTrainingBtn" disabled>⏸️ 暂停训练</button>
+                            <button class="timeline-btn" id="restartTrainingBtn" disabled>🔄 重启训练</button>
+                        </div>
+                        
+                        <!-- 输入数据区域 -->
+                        <div class="input-area">
+                            <!-- 已移除输入卡片 -->
+                        </div>
+
+                        <!-- 输出结果区域 -->
+                        <div class="output-area">
+                            <!-- 已移除输出卡片 -->
+                        </div>
+                    </div>
+
+                    <!-- 时间轴区域 -->
+                    <div class="timeline-area">
+                        <!-- 学习步骤卡片区域 -->
+                        <div class="pseudocode-flow" id="pseudocodeFlow">
+                            <svg class="flow-connections" id="flowConnections" xmlns="http://www.w3.org/2000/svg"></svg>
+                            
+                            <div class="code-card" id="step-card-0">
+                                <div class="code-card-title">第一步：输入图片</div>
+                                <div class="code-card-content">把猫或狗的图片输入到神经网络</div>
+                                <div class="code-card-explanation">把照片塞给小AI，让它先瞅瞅这是啥</div>
+                            </div>
+                            
+                            <div class="code-card" id="step-card-1">
+                                <div class="code-card-title">第二步：向前传递</div>
+                                <div class="code-card-content">信息一层一层向前传递和计算</div>
+                                <div class="code-card-explanation">每一层都在找特征：有毛吗？耳朵尖吗？层层接力找线索</div>
+                            </div>
+                            
+                            <div class="code-card" id="step-card-2">
+                                <div class="code-card-title">第三步：看看猜对了吗</div>
+                                <div class="code-card-content">比较猜的结果和正确答案的差距</div>
+                                <div class="code-card-explanation">小AI猜完后，跟正确答案比一比：猜对没？错得离谱不？</div>
+                            </div>
+                            
+                            <div class="code-card" id="step-card-3">
+                                <div class="code-card-title">第四步：向后传递错误</div>
+                                <div class="code-card-content">把错误信息一层一层传回去</div>
+                                <div class="code-card-explanation">如果猜错了，就把"错在哪"一层层传回去，提醒大家下次注意</div>
+                            </div>
+                            
+                            <div class="code-card" id="step-card-4">
+                                <div class="code-card-title">第五步：找到改进方向</div>
+                                <div class="code-card-content">计算每个连接需要调整多少</div>
+                                <div class="code-card-explanation">算出每个连接该怎么改：是加强点还是减弱点？</div>
+                            </div>
+                            
+                            <div class="code-card" id="step-card-5">
+                                <div class="code-card-title">第六步：变得更聪明</div>
+                                <div class="code-card-content">调整连接强度让下次猜得更准</div>
+                                <div class="code-card-explanation">根据刚才的分析调整参数，下次再看照片就更准啦！</div>
+                            </div>
+                        </div>
+                        
+                        <div class="timeline-progress" id="timelineProgress" style="display: none;">
+                            <!-- Epoch总体进度 -->
+                            <div class="timeline-progress-top-row">
+                                <span>Step进度 (0-10)</span>
+                                <div class="timeline-progress-status" id="timelineProgressStatus">
+                                    Epoch: 0/5 · Step: 0/10
+                                </div>
+                                <span id="timeline-phase-pill" class="phase-pill">
+                                    <span style="width:8px;height:8px;border-radius:999px;background:#4ef2ff;box-shadow:0 0 10px #4ef2ff;"></span>
+                                    阶段：准备中
+                                </span>
+                            </div>
+                            <div class="timeline-progress-bar-container">
+                                <div class="timeline-progress-bar" id="timelineEpochProgressBar"></div>
+                            </div>
+                            <div class="timeline-epoch-scale">
+                                <div class="timeline-epoch-labels">
+                                    <span>Step 0</span>
+                                    <span>Step 1</span>
+                                    <span>Step 2</span>
+                                    <span>Step 3</span>
+                                    <span>Step 4</span>
+                                    <span>Step 5</span>
+                                    <span>Step 6</span>
+                                    <span>Step 7</span>
+                                    <span>Step 8</span>
+                                    <span>Step 9</span>
+                                    <span>Step 10</span>
+                                </div>
+                                <div class="timeline-epoch-indicator" id="timelineEpochIndicator">
+                                    <div class="timeline-epoch-indicator-head"></div>
+                                </div>
+                            </div>
+                            
+                            <div class="timeline-step-row">
+                                <span id="timeline-current-step-info">训练时长: 00:00</span>
+                                <span id="timeline-global-step-info">总进度: 0%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右侧信息栏 -->
+                <div class="info-sidebar">
+                    <div class="info-sidebar-header">🧠 神经元信息</div>
+                    <div class="neuron-info-display" id="neuronInfoDisplay">
+                        <div class="no-neuron-selected">
+                            点击3D神经网络中的任意神经元<br>查看详细信息
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 体验模态框 -->
+    <div id="experienceModal" class="experience-modal">
+        <div class="experience-content">
+            <div class="experience-header">
+                <button class="restart-experience-btn" id="restartExpBtn">🔄 重新训练</button>
+                <div class="experience-title">
+                    <span>✨</span> AI模型体验中心
+                </div>
+                <button class="close-btn" id="finishExpBtn">🏁 结束体验</button>
+            </div>
+            
+            <div class="camera-viewport" id="cameraContainer">
+                <!-- 未开启摄像头的占位符 -->
+                <div class="camera-placeholder" id="cameraPlaceholder">
+                    <div class="placeholder-icon">📸</div>
+                    <div class="placeholder-text">
+                        请准备好猫或狗的照片（或卡片）<br>
+                        放置在摄像头前进行实时识别
+                    </div>
+                    <button class="control-btn" id="openCameraBtn" style="margin-top: 10px;">
+                        🔌 打开摄像头
+                    </button>
+                </div>
+
+                <!-- 视频流 -->
+                <video id="cameraFeed" autoplay playsinline muted></video>
+
+                <!-- 识别UI叠加层 -->
+                <div class="recognition-overlay" id="recognitionOverlay">
+                    <div class="scan-frame">
+                        <div class="scan-corner-tr"></div>
+                        <div class="scan-corner-bl"></div>
+                        <div class="scan-line"></div>
+                        
+                        <!-- 识别结果标签 -->
+                        <div class="result-pill" id="resultPill">
+                            <span class="result-emoji">🔍</span>
+                            <div class="result-info">
+                                <span class="result-label">识别中...</span>
+                                <span class="result-confidence">Confidence: --%</span>
+                            </div>
+                        </div>
+
+                        <div class="instruction-hint">请将目标置于框内</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 庆祝全屏遮罩 -->
+    <div id="celebrationOverlay" class="celebration-overlay">
+        <canvas id="fireworksCanvas"></canvas>
+        <div class="celebration-content">
+            <div class="celebration-title">🎉 圆满完成第一站，你真棒！</div>
+            <div class="celebration-text">恭喜你完成了神经网络的初次探索</div>
+            <button class="celebration-btn" onclick="location.href='index.html'">返回首页</button>
+        </div>
+    </div>
+
+    <script>
+        // ========== 全局变量 ==========
+        let scene, camera, renderer, controls;
+        let neuronMeshes = [];
+        let connectionLines = [];
+        let layerLabels = []; // 存储层标签对象
+        let particleSystems = [];
+        let forwardParticles = [];
+        let backwardParticles = [];
+        let gradientArrows = [];
+        let inputFragments = [];
+        const fragmentTextures = {};
+        let sceneTitleTimeout = null;
+        let inputConnectionLines = []; // 输入图片到输入层的连线
+        // 已移除3D卡片，改用输入图片和输出结果显示
+        // 已删除训练信息文本
+        
+        // 神经网络结构 - 猫狗分类
+        const layers = [8, 12, 8, 2]; // 输入层8，隐藏层12和8，输出层2（猫和狗）
+        const layerSpacing = 4.0; // 缩小间距，使网络更紧凑
+        const neuronRadius = 0.15;
+        
+        // 时间轴状态
+        let currentStep = 0; // 当前步骤索引 (0-5)
+        const totalSteps = 6; // 总步骤数
+        let stepProgress = 0; // 当前步骤内部的完成度 0~1
+        let currentInput = 'cat'; // 'cat' 或 'dog'
+        let currentPrediction = '';
+        let isTrainingStarted = false; // 训练是否已开始
+        let autoPlayTimer = null; // 自动播放定时器
+        // 训练循环状态
+        const TOTAL_EPOCHS = 2;
+        const STEPS_PER_EPOCH = 10;
+
+        // 180秒完成1个epoch（10个step），每个step包含6个训练步骤
+        // 总时间：180秒 = 180000毫秒
+        // 每个step时间：180000 / 10 = 18000毫秒 = 18秒
+        // 每个训练步骤时间：18000 / 6 = 3000毫秒 = 3秒
+        const EPOCH_DURATION = 180000; // 每个epoch持续时间：180秒
+        const STEP_DURATION = EPOCH_DURATION / STEPS_PER_EPOCH; // 每个step持续时间：18000毫秒
+        const TRAINING_STEP_DURATION = STEP_DURATION / 6; // 每个训练步骤持续时间：3000毫秒
+        const AUTO_PLAY_DELAY = TRAINING_STEP_DURATION; // 每个训练步骤停留时间
+        
+        let currentEpoch = 0;
+        let currentStepInEpoch = 0;
+        let isTraining = false;
+        let epochStartTime = 0; // 当前epoch开始时间
+        let pauseTimestamp = 0; // 暂停开始时间，用于恢复后校准时间
+        let progressUpdateInterval = null; // 进度条更新定时器
+        let isFirstTrainingStep = true; // 是否是第一次训练步骤（用于保留初始图片）
+        
+        // 训练步骤定义
+        const trainingSteps = [
+            {
+                title: '第一步：输入图片',
+                content: '把猫或狗的图片输入到神经网络',
+                explanation: '把照片塞给小AI，让它先瞅瞅这是啥',
+                scene: 'input'
+            },
+            {
+                title: '第二步：向前传递',
+                content: '信息一层一层向前传递和计算',
+                explanation: '每一层都在找特征：有毛吗？耳朵尖吗？层层接力找线索',
+                scene: 'forward'
+            },
+            {
+                title: '第三步：看看猜对了吗',
+                content: '比较猜的结果和正确答案的差距',
+                explanation: '小AI猜完后，跟正确答案比一比：猜对没？错得离谱不？',
+                scene: 'output'
+            },
+            {
+                title: '第四步：向后传递错误',
+                content: '把错误信息一层一层传回去',
+                explanation: '如果猜错了，就把"错在哪"一层层传回去，提醒大家下次注意',
+                scene: 'backward'
+            },
+            {
+                title: '第五步：找到改进方向',
+                content: '计算每个连接需要调整多少',
+                explanation: '算出每个连接该怎么改：是加强点还是减弱点？',
+                scene: 'gradient'
+            },
+            {
+                title: '第六步：变得更聪明',
+                content: '调整连接强度让下次猜得更准',
+                explanation: '根据刚才的分析调整参数，下次再看照片就更准啦！',
+                scene: 'update'
+            }
+        ];
+        
+        // 动画时间
+        let animationTime = 0;
+        let particleTimeouts = []; // 存储粒子生成的定时器，用于清理
+
+        // ========== 初始化 ==========
+        function init() {
+            createStars();
+            init3D();
+            setupEventListeners();
+            goToStep(0, false); // 初始状态不执行动画
+            // 初始化箭头位置
+            setTimeout(drawFlowConnections, 100);
+            
+            // 监听窗口大小变化，重绘连线
+            window.addEventListener('resize', () => {
+                drawFlowConnections();
+            });
+        }
+        
+        // 创建星空背景
+        function createStars() {
+            const starsContainer = document.getElementById('stars');
+            for (let i = 0; i < 100; i++) {
+                const star = document.createElement('div');
+                star.className = 'star';
+                star.style.left = Math.random() * 100 + '%';
+                star.style.top = Math.random() * 100 + '%';
+                star.style.animationDelay = Math.random() * 3 + 's';
+                starsContainer.appendChild(star);
+            }
+        }
+        
+        // 初始化3D场景
+        function init3D() {
+            const canvas = document.getElementById('neuralNetworkCanvas');
+            const width = canvas.clientWidth;
+            const height = canvas.clientHeight;
+            
+            // 创建场景
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x050510);
+            
+            // 创建相机
+            camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 1000);
+            // 调整相机位置，确保两侧元素都能看到（由于距离增加，相机也需要拉远）
+            camera.position.set(0, 2, 30);
+            camera.lookAt(0, 0, 0);
+            
+            // 创建渲染器
+            renderer = new THREE.WebGLRenderer({ 
+                canvas: canvas, 
+                antialias: true,
+                alpha: true 
+            });
+            renderer.setSize(width, height);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            
+            // 添加控制器
+            try {
+                controls = new THREE.OrbitControls(camera, renderer.domElement);
+                controls.enableDamping = true;
+                controls.dampingFactor = 0.05;
+                controls.minDistance = 8;
+                controls.maxDistance = 20;
+            } catch (e) {
+                console.warn('OrbitControls not available');
+            }
+            
+            // 添加灯光
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.4);
+            scene.add(ambientLight);
+            
+            const pointLight1 = new THREE.PointLight(0x4ef2ff, 1.5, 30);
+            pointLight1.position.set(5, 5, 10);
+            scene.add(pointLight1);
+            
+            const pointLight2 = new THREE.PointLight(0xff6bff, 1.2, 30);
+            pointLight2.position.set(-5, -5, 10);
+            scene.add(pointLight2);
+            
+            // 创建神经网络
+            createNeuralNetwork();
+            
+            // 创建输入图片和输出层标签（延迟执行确保神经网络完全创建）
+            setTimeout(() => {
+                // 创建输入图片（在输入层前面）
+                createInputImage();
+            
+                // 创建输出层标签（在输出层两个神经元旁边）
+                createOutputLabels();
+            }, 200);
+            
+            // 开始动画循环
+            animate();
+        }
+        
+        // 创建神经网络结构 - 使用learn0.js的整齐布局方式
+        function createNeuralNetwork() {
+            // 清理旧的神经元和连接线
+            neuronMeshes.forEach(neuron => {
+                scene.remove(neuron);
+                if (neuron.geometry) neuron.geometry.dispose();
+                if (neuron.material) neuron.material.dispose();
+                if (neuron.userData.edges) {
+                    if (neuron.userData.edges.geometry) neuron.userData.edges.geometry.dispose();
+                    if (neuron.userData.edges.material) neuron.userData.edges.material.dispose();
+                }
+            });
+            neuronMeshes = [];
+            
+            connectionLines.forEach(line => {
+                scene.remove(line);
+                if (line.geometry) line.geometry.dispose();
+                if (line.material) line.material.dispose();
+            });
+            connectionLines = [];
+            
+            // 清理旧的层标签
+            layerLabels.forEach(label => {
+                if (label.plane) {
+                    scene.remove(label.plane);
+                    if (label.plane.geometry) label.plane.geometry.dispose();
+                    if (label.plane.material) label.plane.material.dispose();
+                }
+                if (label.sprite) {
+                    scene.remove(label.sprite);
+                    if (label.sprite.material && label.sprite.material.map) {
+                        label.sprite.material.map.dispose();
+                    }
+                    if (label.sprite.material) label.sprite.material.dispose();
+                }
+            });
+            layerLabels = [];
+            
+            const startX = -(layers.length - 1) * layerSpacing * 0.5;
+            
+            for (let l = 0; l < layers.length; l++) {
+                const neuronCount = layers[l];
+                const x = startX + l * layerSpacing;
+                
+                const layerNeurons = [];
+                const ringRadius = 1.5 + Math.min(neuronCount, 16) * 0.12;
+                const verticalAmplitude = 1.2 + neuronCount * 0.03;
+                
+                for (let n = 0; n < neuronCount; n++) {
+                    const angle = (n / neuronCount) * Math.PI * 2;
+                    const wobble = (Math.sin(angle * 3 + l) * 0.4);
+                    const y = Math.cos(angle) * ringRadius + wobble;
+                    const z = Math.sin(angle) * ringRadius;
+                    const verticalTilt = ((n / neuronCount) - 0.5) * verticalAmplitude;
+                    
+                    // 创建神经元（球体）
+                    const geometry = new THREE.SphereGeometry(neuronRadius, 16, 16);
+                    
+                    // 生成独特的颜色：在层的基础色调上添加随机变化
+                    const baseColor = new THREE.Color(l === 0 ? 0x4ef2ff : (l === layers.length - 1 ? 0xff6bff : 0x9d4edd));
+                    const hsl = {};
+                    baseColor.getHSL(hsl);
+                    // 随机偏移色相和饱和度
+                    hsl.h += (Math.random() - 0.5) * 0.1; // 色相微调
+                    hsl.s += (Math.random() - 0.5) * 0.2; // 饱和度微调
+                    hsl.s = Math.max(0.4, Math.min(1, hsl.s)); // 限制饱和度范围
+                    // 亮度也稍微变化
+                    hsl.l += (Math.random() - 0.5) * 0.1;
+                    hsl.l = Math.max(0.3, Math.min(0.8, hsl.l));
+                    
+                    const uniqueColor = new THREE.Color().setHSL(hsl.h, hsl.s, hsl.l);
+
+                    const material = new THREE.MeshPhongMaterial({
+                        color: uniqueColor,
+                        emissive: l === 0 ? 0x001122 : (l === layers.length - 1 ? 0x220011 : 0x110022),
+                        emissiveIntensity: 0.3,
+                        shininess: 100,
+                        transparent: true,
+                        opacity: 0.9
+                    });
+                    const neuron = new THREE.Mesh(geometry, material);
+                    neuron.position.set(
+                        x + Math.sin(angle * 0.7) * 0.3,
+                        y + verticalTilt,
+                        z
+                    );
+                    
+                    // 添加边框（Edges）
+                    const edgesGeometry = new THREE.EdgesGeometry(geometry);
+                    const edgesMaterial = new THREE.LineBasicMaterial({
+                        color: uniqueColor, // 边框也使用独特颜色
+                        linewidth: 2,
+                        transparent: true,
+                        opacity: 0.8
+                    });
+                    const edges = new THREE.LineSegments(edgesGeometry, edgesMaterial);
+                    neuron.add(edges);
+                    
+                    // 设置神经元用户数据
+                    neuron.userData.layer = l;
+                    neuron.userData.index = n;
+                    neuron.userData.activation = 0;
+                    neuron.userData.edges = edges;
+                    neuron.userData.layerName = l === 0 ? '输入层' : (l === layers.length - 1 ? '输出层' : `隐藏层${l}`);
+                    neuron.userData.position = { x: x, y: y, z: z };
+                    neuron.userData.isNeuron = true;
+                    // 存储基础颜色，用于后续颜色变化
+                    neuron.userData.baseColor = material.color.clone();
+                    neuron.userData.onClick = () => showNeuronInfo(l, n, neuron);
+                    
+                    scene.add(neuron);
+                    neuronMeshes.push(neuron);
+                    layerNeurons.push(neuron);
+                }
+                
+                // 创建连接线（如果不在第一层）
+                if (l > 0) {
+                    const prevLayerNeurons = neuronMeshes.filter(n => n.userData.layer === l - 1);
+                    layerNeurons.forEach(neuron => {
+                        prevLayerNeurons.forEach(prevNeuron => {
+                            const fromPos = prevNeuron.position.clone();
+                            const toPos = neuron.position.clone();
+                            
+                            const geometry = new THREE.BufferGeometry();
+                            const positions = new Float32Array([
+                                fromPos.x, fromPos.y, fromPos.z,
+                                toPos.x, toPos.y, toPos.z
+                            ]);
+                            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                            
+                            const material = new THREE.LineBasicMaterial({
+                                color: 0x4ef2ff,
+                                opacity: 0.3,
+                                transparent: true
+                            });
+                            const line = new THREE.Line(geometry, material);
+                            line.userData = { fromLayer: l - 1, toLayer: l, fromPos: fromPos, toPos: toPos };
+                            scene.add(line);
+                            connectionLines.push(line);
+                        });
+                    });
+                }
+                
+                // 创建层标签平面
+                createLayerLabel(l, x);
+            }
+        }
+        
+        // 创建层标签平面（侧切面，垂直贯穿神经元）
+        function createLayerLabel(layerIndex, x) {
+            const layerNames = ['输入层', '隐藏层1', '隐藏层2', '输出层'];
+            const layerName = layerNames[layerIndex];
+            
+            // 创建垂直的半透明平面（YZ平面，侧切面）
+            const planeWidth = 6; // Y方向高度
+            const planeHeight = 6; // Z方向深度
+            const planeGeometry = new THREE.PlaneGeometry(planeWidth, planeHeight);
+            const planeMaterial = new THREE.MeshBasicMaterial({
+                color: layerIndex === 0 ? 0x4ef2ff : (layerIndex === layers.length - 1 ? 0xff6bff : 0x9d4edd),
+                transparent: true,
+                opacity: 0.12,
+                side: THREE.DoubleSide
+            });
+            const plane = new THREE.Mesh(planeGeometry, planeMaterial);
+            plane.position.set(x, 0, 0); // 在X位置，Y和Z居中
+            plane.rotation.y = Math.PI / 2; // 旋转90度，使其成为YZ平面（侧切面）
+            scene.add(plane);
+            
+            // 创建文本纹理
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+            // 设置背景为透明
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = layerIndex === 0 ? '#4ef2ff' : (layerIndex === layers.length - 1 ? '#ff6bff' : '#9d4edd');
+            ctx.font = 'bold 80px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(layerName, 256, 128);
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.needsUpdate = true;
+            
+            // 创建文本精灵（显示在平面上方）
+            const spriteMaterial = new THREE.SpriteMaterial({
+                map: texture,
+                transparent: true,
+                depthWrite: false,
+                depthTest: false
+            });
+            const sprite = new THREE.Sprite(spriteMaterial);
+            sprite.scale.set(2.5, 1.2, 1);
+            sprite.position.set(x, -3, 0); // 在平面下方显示文字
+            scene.add(sprite);
+            
+            // 存储层标签对象以便后续清理
+            layerLabels.push({ plane: plane, sprite: sprite });
+        }
+        
+        // 创建初始输入图片显示（在输入层左侧）
+        let inputImageSprite = null;
+        function createInputImage() {
+            console.log('🖼️ 创建输入图片...');
+            
+            if (!scene) {
+                console.error('❌ Scene未初始化，无法创建输入图片');
+                return;
+            }
+            
+            // 如果已存在，先移除
+            if (inputImageSprite) {
+                scene.remove(inputImageSprite);
+                if (inputImageSprite.material && inputImageSprite.material.map) {
+                    inputImageSprite.material.map.dispose();
+                }
+                if (inputImageSprite.material) inputImageSprite.material.dispose();
+            }
+            
+            const startX = -(layers.length - 1) * layerSpacing * 0.5;
+            const inputLayerX = startX;
+            // 调整输入图片距离，使其离输入层更远 (X2)
+            const inputImageDistance = 4.0; // 距离输入层的距离
+            
+            // 创建初始输入图片（随机选择猫或狗）
+            const initialType = Math.random() > 0.5 ? 'dog' : 'cat';
+            currentInput = initialType;
+            const icon = initialType === 'dog' ? '🐶' : '🐱';
+            console.log(`📸 创建输入图片: ${initialType} (${icon})`);
+            
+            try {
+                const texture = getEmojiTexture(icon);
+                
+                const geometry = new THREE.PlaneGeometry(1, 1);
+                const material = new THREE.MeshBasicMaterial({
+                    map: texture,
+                transparent: true,
+                    depthWrite: false,
+                    depthTest: false,
+                    opacity: 1.0,
+                side: THREE.DoubleSide
+            });
+                const sprite = new THREE.Mesh(geometry, material);
+                sprite.scale.set(5.0, 5.0, 5.0); // 初始大小设为5.0
+                sprite.position.set(inputLayerX - inputImageDistance, 0, 0);
+                // 旋转图片使其正面朝向神经网络（向右）
+                sprite.rotation.y = -Math.PI / 2;
+                scene.add(sprite);
+                inputImageSprite = sprite;
+                // 初始化动画属性
+                inputImageSprite.userData.appearProgress = 1;
+                
+                console.log(`✅ 输入图片已创建，位置: (${sprite.position.x.toFixed(2)}, ${sprite.position.y.toFixed(2)}, ${sprite.position.z.toFixed(2)})`);
+                console.log(`✅ 输入图片scale: (${sprite.scale.x.toFixed(2)}, ${sprite.scale.y.toFixed(2)}, ${sprite.scale.z.toFixed(2)})`);
+                
+                // 同步更新HTML中的inputPortal
+                const inputPortal = document.getElementById('inputPortal');
+                if (inputPortal) {
+                    inputPortal.textContent = icon;
+                }
+                
+                // 创建或更新输入连线
+                createInputConnections();
+            } catch (error) {
+                console.error('❌ 创建输入图片失败:', error);
+            }
+        }
+        
+        // 创建输入图片到输入层神经元的连线
+        function createInputConnections() {
+            // 清除旧连线
+            inputConnectionLines.forEach(line => {
+                scene.remove(line);
+                if (line.geometry) line.geometry.dispose();
+                if (line.material) line.material.dispose();
+            });
+            inputConnectionLines = [];
+            
+            if (!inputImageSprite) return;
+            
+            const inputNeurons = neuronMeshes.filter(n => n.userData.layer === 0);
+            const startPos = inputImageSprite.position;
+            
+            inputNeurons.forEach(neuron => {
+                const endPos = neuron.position;
+                const geometry = new THREE.BufferGeometry();
+                const positions = new Float32Array([
+                    startPos.x, startPos.y, startPos.z,
+                    endPos.x, endPos.y, endPos.z
+                ]);
+                geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                
+                const material = new THREE.LineBasicMaterial({
+                color: 0x4ef2ff,
+                transparent: true,
+                    opacity: 0.15 // 淡淡的连线
+                });
+                
+                const line = new THREE.Line(geometry, material);
+                scene.add(line);
+                inputConnectionLines.push(line);
+            });
+        }
+
+        // 创建输出层标签（在输出层两个神经元旁边显示"猫"和"狗"）
+        let outputLabels = [];
+        let predictionStatusSprite = null;
+
+        function createOutputLabels() {
+            console.log('🏷️ 创建输出层标签...');
+            // 清除旧的标签
+            if (outputLabels.length > 0) {
+                outputLabels.forEach(label => {
+                    scene.remove(label);
+                    if (label.material && label.material.map) {
+                        label.material.map.dispose();
+                    }
+                    if (label.material) label.material.dispose();
+                });
+                outputLabels = [];
+            }
+            
+            if (predictionStatusSprite) {
+                scene.remove(predictionStatusSprite);
+                if (predictionStatusSprite.material && predictionStatusSprite.material.map) {
+                    predictionStatusSprite.material.map.dispose();
+                }
+                if (predictionStatusSprite.material) predictionStatusSprite.material.dispose();
+                predictionStatusSprite = null;
+            }
+            
+            // 获取输出层的两个神经元
+            const outputNeurons = neuronMeshes.filter(n => n.userData.layer === layers.length - 1);
+            console.log(`📊 找到 ${outputNeurons.length} 个输出层神经元`);
+            
+            if (outputNeurons.length < 2) {
+                console.warn('⚠️ 输出层神经元数量不足，无法创建标签');
+                return;
+            }
+            
+            // 创建"猫"和"狗"的汉字标签
+            // 注意：输出层神经元索引0对应"猫"，索引1对应"狗"
+            const labels = ['猫', '狗'];
+            
+            // 确保按神经元索引顺序创建标签（第一个神经元=猫，第二个神经元=狗）
+            // 按神经元在neuronMeshes数组中的原始索引排序
+            const sortedNeurons = outputNeurons.sort((a, b) => {
+                const indexA = neuronMeshes.indexOf(a);
+                const indexB = neuronMeshes.indexOf(b);
+                return indexA - indexB;
+            });
+            
+            // 计算标签的统一Y位置（使用两个神经元的平均Y位置，确保垂直对齐）
+            const avgY = sortedNeurons.reduce((sum, n) => sum + n.position.y, 0) / sortedNeurons.length;
+            const labelX = sortedNeurons[0].position.x + 0.8; // 统一的X位置（神经元右侧）
+            
+            sortedNeurons.forEach((neuron, index) => {
+                if (index >= labels.length) return;
+                
+                const labelText = labels[index];
+                const neuronIndex = neuronMeshes.indexOf(neuron);
+                console.log(`📝 创建标签 "${labelText}" 在神经元 ${neuronIndex} 旁边 (神经元索引: ${neuron.userData.index})`);
+                
+            const canvas = document.createElement('canvas');
+                canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#ff6bff';
+                // 使用统一的字体大小
+                ctx.font = 'bold 120px Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+                ctx.fillText(labelText, canvas.width / 2, canvas.height / 2);
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.needsUpdate = true;
+            
+            const spriteMaterial = new THREE.SpriteMaterial({
+                map: texture,
+                transparent: true,
+                depthWrite: false,
+                    depthTest: false,
+                    opacity: 0.9
+            });
+            const sprite = new THREE.Sprite(spriteMaterial);
+                // 使用统一的缩放比例
+                sprite.scale.set(0.8, 0.8, 1);
+                // 标签位置：X位置统一，Y位置跟随对应神经元，Z位置统一
+                // 确保标签与对应的神经元在同一水平线上
+                sprite.position.set(
+                    labelX,
+                    neuron.position.y, // 直接使用神经元的Y位置，确保对齐
+                    neuron.position.z
+                );
+            scene.add(sprite);
+                outputLabels.push(sprite);
+                console.log(`✅ 标签 "${labelText}" 已创建，位置: (${sprite.position.x.toFixed(2)}, ${sprite.position.y.toFixed(2)}, ${sprite.position.z.toFixed(2)})`);
+            });
+            
+            console.log(`✅ 总共创建了 ${outputLabels.length} 个输出层标签`);
+            
+            // 创建预测结果状态标签（初始隐藏）
+            createPredictionStatusLabel(labelX, avgY);
+        }
+        
+        // 已删除训练信息文本显示（叠加在3D上的步骤卡片）
+        
+        // 更新输入图片（每次新的输入时）
+        function updateInputImage(type) {
+            if (!inputImageSprite) return;
+            const icon = type === 'dog' ? '🐶' : '🐱';
+            const texture = getEmojiTexture(icon);
+            inputImageSprite.material.map = texture;
+            inputImageSprite.material.needsUpdate = true;
+            inputImageSprite.visible = true; // 确保可见
+            
+            // 重置出现动画状态
+            inputImageSprite.userData.appearProgress = 0;
+            inputImageSprite.scale.setScalar(0);
+            inputImageSprite.material.opacity = 0;
+            
+            // 同步更新HTML中的inputPortal
+            const inputPortal = document.getElementById('inputPortal');
+            if (inputPortal) {
+                inputPortal.textContent = icon;
+            }
+        }
+        
+        function createPredictionStatusLabel(x, y) {
+            // 调整位置，与输入图片对称
+            // 输入图片位置：inputLayerX - inputImageDistance (约 -6 - 4 = -10)
+            // 输出层位置：labelX (约 6)
+            // 我们希望预测结果显示在输出层右侧，距离加倍
+            const outputLayerX = (layers.length - 1) * layerSpacing * 0.5; // 约 6
+            const statusX = outputLayerX + 7.0; // 距离输出层 7.0 (X2)
+            
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512; // 增加高度以容纳图片和文字
+            const ctx = canvas.getContext('2d');
+            
+            // 绘制初始占位状态
+            drawPredictionPlaceholder(ctx, canvas.width, canvas.height);
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            const geometry = new THREE.PlaneGeometry(1, 1);
+            const material = new THREE.MeshBasicMaterial({
+                map: texture,
+                transparent: true,
+                depthWrite: false,
+                depthTest: false,
+                opacity: 1, // 初始即为可见
+                side: THREE.DoubleSide
+            });
+            
+            predictionStatusSprite = new THREE.Mesh(geometry, material);
+            predictionStatusSprite.scale.set(5.0, 5.0, 1); // 调整框大小与输入图片一致 (5.0)
+            predictionStatusSprite.position.set(statusX, 0, 0); // 居中显示在右侧
+            // 旋转卡片使其正面朝向用户（摄像机）
+            predictionStatusSprite.rotation.y = 0;
+            scene.add(predictionStatusSprite);
+        }
+        
+        function drawPredictionPlaceholder(ctx, width, height) {
+            ctx.clearRect(0, 0, width, height);
+            
+            // 绘制半透明背景
+            const r = 40;
+            const backgroundColor = 'rgba(20, 30, 50, 0.8)'; // 加深背景
+            const borderColor = '#4ef2ff';
+            
+            // 圆角矩形背景
+            ctx.beginPath();
+            ctx.roundRect(0, 0, width, height, r);
+            ctx.closePath();
+            
+            ctx.fillStyle = backgroundColor;
+            ctx.fill();
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = borderColor;
+            ctx.setLineDash([20, 10]); // 虚线边框表示等待
+            ctx.stroke();
+            ctx.setLineDash([]); // 重置虚线
+            
+            // 1. 输入图片占位 (Top)
+            ctx.font = '100px Arial';
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)'; // 提升透明度
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('?', width / 2, 150);
+            
+            // 2. 输出标签占位 (Middle)
+            ctx.font = '40px "Microsoft YaHei", Arial, sans-serif';
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.fillText('等待预测...', width / 2, 300);
+            
+            // 3. 结果占位 (Bottom)
+             ctx.font = '60px Arial';
+             ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+             ctx.fillText('⚪', width / 2, 420);
+        }
+        
+        function updatePredictionStatus(isCorrect) {
+            if (!predictionStatusSprite) return;
+            
+            const canvas = predictionStatusSprite.material.map.image;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // 颜色定义
+            const borderColor = isCorrect ? '#00ff9d' : '#ff4444';
+            const backgroundColor = isCorrect ? 'rgba(0, 40, 20, 0.9)' : 'rgba(40, 10, 10, 0.9)';
+            const textColor = '#ffffff';
+            
+            // 圆角矩形背景
+            const r = 40;
+            ctx.beginPath();
+            ctx.roundRect(0, 0, canvas.width, canvas.height, r);
+            ctx.closePath();
+            
+            ctx.fillStyle = backgroundColor;
+            ctx.fill();
+            ctx.lineWidth = 10;
+            ctx.strokeStyle = borderColor;
+            ctx.stroke();
+            
+            // 1. 原始输入图片 (Top)
+            // 显示当前输入的图片 (猫/狗)
+            const inputIcon = currentInput === 'cat' ? '🐱' : '🐶';
+            
+            // 绘制输入图标 (正常图案，无背景圈)
+            ctx.font = '150px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            // 提升透明度到 80%
+            ctx.globalAlpha = 0.8;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(inputIcon, canvas.width / 2, 150);
+            ctx.globalAlpha = 1.0; // 恢复透明度
+            
+            // 标记 "原始输入"
+            ctx.font = '24px "Microsoft YaHei", Arial, sans-serif';
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+            ctx.fillText('原始输入', canvas.width / 2, 50);
+            
+            // 2. 输出标签 (Middle)
+            const predText = currentPrediction === 'cat' ? '猫' : '狗';
+            ctx.font = 'bold 50px "Microsoft YaHei", Arial, sans-serif';
+            ctx.fillStyle = textColor;
+            ctx.fillText(`预测: ${predText}`, canvas.width / 2, 300);
+            
+            // 3. 判断结果 (Bottom)
+            // 显示对号或错号
+            const resultIcon = isCorrect ? '✔' : '✘';
+            const resultColor = isCorrect ? '#00ff9d' : '#ff4444';
+            
+            ctx.font = 'bold 100px Arial, sans-serif';
+            ctx.fillStyle = resultColor;
+            ctx.fillText(resultIcon, canvas.width / 2, 420);
+            
+            // 如果错误，额外显示正确答案提示
+            if (!isCorrect) {
+                 ctx.font = '30px "Microsoft YaHei", Arial, sans-serif';
+                 ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+                 ctx.fillText(`(应为${currentInput === 'cat' ? '猫' : '狗'})`, canvas.width / 2, 480);
+            }
+            
+            predictionStatusSprite.material.map.needsUpdate = true;
+            predictionStatusSprite.material.opacity = 1;
+            
+            // 简单的脉冲动画
+            let scale = 1;
+            // 清除旧的定时器（如果有）
+            if (predictionStatusSprite.userData.hideTimeout) {
+                clearTimeout(predictionStatusSprite.userData.hideTimeout);
+                predictionStatusSprite.userData.hideTimeout = null;
+            }
+            
+            // 添加一次性的强调动画
+            const startTime = Date.now();
+            const animatePulse = () => {
+                if (!predictionStatusSprite) return;
+                const elapsed = Date.now() - startTime;
+                if (elapsed > 1000) { // 1秒后停止脉冲，恢复原状
+                     predictionStatusSprite.scale.set(5.0, 5.0, 1);
+                     return;
+                }
+                
+                scale = 1 + Math.sin(elapsed * 0.01) * 0.1;
+                predictionStatusSprite.scale.set(5.0 * scale, 5.0 * scale, 1); // 基础大小调整为 5.0
+                requestAnimationFrame(animatePulse);
+            };
+            animatePulse();
+        }
+
+        function updateOutputLabels(prediction, isCorrect) {
+            console.log(`🏷️ 更新输出层标签: 预测=${prediction}, 正确=${isCorrect}`);
+            
+            if (outputLabels.length < 2) {
+                console.warn(`⚠️ 输出层标签数量不足 (${outputLabels.length})，无法更新`);
+                return;
+            }
+            
+            // 预测索引：0=猫，1=狗
+            const predictedIndex = prediction === 'cat' ? 0 : 1;
+            console.log(`📊 预测索引: ${predictedIndex} (${prediction === 'cat' ? '猫' : '狗'})`);
+            
+            outputLabels.forEach((label, index) => {
+                if (index === predictedIndex) {
+                    // 预测项：总是显示绿色（表示这是模型的选择）
+                    // 统一字体大小，不进行额外缩放，保持与未预测项一致或略大
+                    console.log(`  ✅ 标签 ${index} (${index === 0 ? '猫' : '狗'}): 绿色高亮 - 预测项`);
+                    label.material.color.setHex(0x00ff9d); // 绿色
+                    label.material.opacity = 1.0;
+                    label.scale.set(1.0, 1.0, 1);
+                } else {
+                    // 未预测项：粉色
+                    console.log(`  ⚪ 标签 ${index} (${index === 0 ? '猫' : '狗'}): 粉色 - 未预测`);
+                    label.material.color.setHex(0xff6bff); // 粉色
+                    label.material.opacity = 0.5; // 稍微降低透明度，但保持可见
+                    label.scale.set(1.0, 1.0, 1); // 大小保持一致
+                }
+            });
+            
+            // 同步更新HTML中的outputResult
+            const outputResult = document.getElementById('outputResult');
+            if (outputResult && prediction) {
+                const icon = prediction === 'cat' ? '🐱' : '🐶';
+                outputResult.textContent = icon;
+            }
+        }
+        
+        // 创建前向传播粒子
+        function createForwardParticles() {
+            forwardParticles = [];
+            
+            for (let l = 0; l < layers.length - 1; l++) {
+                const fromNeurons = neuronMeshes.filter(n => n.userData.layer === l);
+                const toNeurons = neuronMeshes.filter(n => n.userData.layer === l + 1);
+                
+                fromNeurons.forEach((fromNeuron, i) => {
+                    toNeurons.forEach((toNeuron, j) => {
+                        const delay = (i * 40 + j * 15);
+                        const burstCount = 2 + Math.floor(Math.random() * 2);
+                        
+                        for (let k = 0; k < burstCount; k++) {
+                            const timeoutId = setTimeout(() => {
+                                const particle = createParticle(
+                                    fromNeuron.position,
+                                    toNeuron.position,
+                                    0x4ef2ff,
+                                    0.03 + Math.random() * 0.02,
+                                    0.03 + Math.random() * 0.02
+                                );
+                                // 记录目标神经元信息，用于在updateParticles中激活
+                                particle.userData.targetLayer = l + 1;
+                                particle.userData.targetIndex = j;
+                                forwardParticles.push(particle);
+                            }, delay + k * 50);
+                            particleTimeouts.push(timeoutId);
+                        }
+                    });
+                });
+            }
+        }
+        
+        // 场景二：输出与猜测
+        function scene2_Output() {
+            updateSceneTitle('场景二：输出与"猜测"');
+            activateCodeCard(3);
+            
+            // 找到输出神经元（猫和狗）
+            const outputNeurons = neuronMeshes.filter(n => n.userData.layer === layers.length - 1);
+            
+            // 随机设置激活值（模拟预测）
+            outputNeurons.forEach((neuron, i) => {
+                neuron.userData.activation = Math.random() * 0.5;
+            });
+            
+            // 随机预测（0=猫，1=狗）
+            const predictedIndex = Math.random() > 0.5 ? 1 : 0;
+            outputNeurons[predictedIndex].userData.activation = 0.8 + Math.random() * 0.2;
+            
+            currentPrediction = predictedIndex === 0 ? 'cat' : 'dog';
+            
+            // 高亮预测的神经元
+            outputNeurons.forEach((neuron, i) => {
+                if (i === predictedIndex) {
+                    neuron.material.emissiveIntensity = 1.0;
+                    neuron.material.emissive.setHex(0xff6bff);
+                    neuron.scale.set(1.5, 1.5, 1.5);
+                } else {
+                    neuron.material.emissiveIntensity = 0.2;
+                }
+            });
+            
+            // 更新输出显示
+            document.getElementById('outputResult').textContent = predictedIndex === 0 ? '🐱' : '🐶';
+            const isCorrect = currentPrediction === currentInput;
+            document.getElementById('outputLabel').textContent = 
+                isCorrect ? '✓ 猜对了！' : '✗ 猜错了';
+            
+            // 检查是否正确
+            if (!isCorrect) {
+                setTimeout(() => scene3_BackwardPropagation(), 1000);
+            } else {
+                setTimeout(() => scene5_WeightUpdate(), 1000);
+            }
+        }
+        
+        // 场景三：反向传播
+        function scene3_BackwardPropagation() {
+            updateSceneTitle('场景三：反向传播与"纠正错误"');
+            showError();
+            activateCodeCard(3);
+            
+            setTimeout(() => {
+                activateCodeCard(4);
+                createBackwardParticles();
+            }, 500);
+        }
+        
+        // 创建反向传播粒子
+        function createBackwardParticles(color = 0xff4444) {
+            backwardParticles = [];
+            
+            for (let l = layers.length - 1; l > 0; l--) {
+                const fromNeurons = neuronMeshes.filter(n => n.userData.layer === l);
+                const toNeurons = neuronMeshes.filter(n => n.userData.layer === l - 1);
+                
+                fromNeurons.forEach((fromNeuron, i) => {
+                    toNeurons.forEach((toNeuron, j) => {
+                        const delay = (i * 35 + j * 20);
+                        const burstCount = 2 + Math.floor(Math.random() * 2);
+                        
+                        for (let k = 0; k < burstCount; k++) {
+                            const timeoutId = setTimeout(() => {
+                                const particle = createParticle(
+                                    fromNeuron.position,
+                                    toNeuron.position,
+                                    color,
+                                    0.03 + Math.random() * 0.02,
+                                    0.035 + Math.random() * 0.02
+                                );
+                                backwardParticles.push(particle);
+                            }, delay + k * 60);
+                            particleTimeouts.push(timeoutId);
+                        }
+                    });
+                });
+            }
+        }
+        
+        // 场景四：梯度计算
+        function scene4_GradientCalculation() {
+            updateSceneTitle('场景四：梯度计算与"找到方向"');
+            activateCodeCard(5);
+            createGradientArrows();
+        }
+        
+        // 创建梯度箭头
+        function createGradientArrows() {
+            gradientArrows = [];
+            
+            connectionLines.forEach((line, i) => {
+                const timeoutId = setTimeout(() => {
+                    const fromPos = line.userData.fromPos || new THREE.Vector3();
+                    const toPos = line.userData.toPos || new THREE.Vector3();
+                    const midPoint = new THREE.Vector3().addVectors(fromPos, toPos).multiplyScalar(0.5);
+                    const direction = new THREE.Vector3().subVectors(toPos, fromPos).normalize();
+                    
+                    const arrowHelper = new THREE.ArrowHelper(
+                        direction,
+                        midPoint,
+                        0.3,
+                        0xff6bff,
+                        0.1,
+                        0.05
+                    );
+                    scene.add(arrowHelper);
+                    gradientArrows.push(arrowHelper);
+                    
+                    // 高亮连接线
+                    line.material.opacity = 0.8;
+                    line.material.color.setHex(0xff6bff);
+                }, i * 10);
+                particleTimeouts.push(timeoutId);
+            });
+        }
+        
+        // ========== 辅助函数 ==========
+        
+        // 创建粒子
+        function createParticle(start, end, color, size, speed = 0.02) {
+            const geometry = new THREE.SphereGeometry(size, 8, 8);
+            const material = new THREE.MeshBasicMaterial({
+                color: color,
+                transparent: true,
+                opacity: 0.9,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            const particle = new THREE.Mesh(geometry, material);
+            particle.position.copy(start);
+            particle.scale.set(1, 1, 1); // 初始化缩放
+            
+            const direction = new THREE.Vector3().subVectors(end, start);
+            const normalized = direction.clone().normalize();
+            const reference = Math.abs(normalized.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+            const swingAxis = new THREE.Vector3().crossVectors(normalized, reference).normalize();
+            const swingStrength = Math.min(0.3, direction.length() * 0.08);
+            
+            particle.userData = { 
+                start: start.clone(), 
+                end: end.clone(), 
+                progress: 0,
+                speed,
+                swingAxis,
+                swingStrength
+            };
+            scene.add(particle);
+            return particle;
+        }
+        
+        // 更新粒子位置
+        function updateParticles(particles, speed = 0.02) {
+            particles.forEach(particle => {
+                if (particle.userData.progress < 1) {
+                    const particleSpeed = particle.userData.speed || speed;
+                    const oldProgress = particle.userData.progress;
+                    particle.userData.progress += particleSpeed;
+                    const basePos = new THREE.Vector3().lerpVectors(
+                        particle.userData.start,
+                        particle.userData.end,
+                        particle.userData.progress
+                    );
+                    const wobble = particle.userData.swingAxis.clone()
+                        .multiplyScalar(Math.sin(particle.userData.progress * Math.PI * 2) * particle.userData.swingStrength);
+                    particle.position.copy(basePos.add(wobble));
+                    
+                    // 粒子接近目标时逐渐淡出并缩小，避免积累
+                    if (particle.userData.progress > 0.85) {
+                        const fadeProgress = (particle.userData.progress - 0.85) / 0.15;
+                        particle.material.opacity = 0.9 * (1 - fadeProgress);
+                        // 粒子接近目标时缩小
+                        const scale = 1 - fadeProgress * 0.6;
+                        particle.scale.set(scale, scale, scale);
+                    }
+                    
+                    // 前向传播粒子：当粒子接近目标神经元时激活它（只激活一次）
+                    if (particle.userData.targetLayer !== undefined && 
+                        oldProgress < 0.9 && particle.userData.progress >= 0.9 && 
+                        !particle.userData.hasActivatedTarget) {
+                        const targetNeuron = neuronMeshes.find(n => 
+                            n.userData.layer === particle.userData.targetLayer && 
+                            n.userData.index === particle.userData.targetIndex
+                        );
+                        if (targetNeuron) {
+                            targetNeuron.material.emissiveIntensity = 0.7;
+                            targetNeuron.material.emissive.setHex(0xff9bff);
+                            targetNeuron.userData.activation = 0.4 + Math.random() * 0.4;
+                            targetNeuron.scale.set(1.1, 1.1, 1.1);
+                            setTimeout(() => {
+                                targetNeuron.scale.set(1, 1, 1);
+                            }, 300);
+                            particle.userData.hasActivatedTarget = true;
+                        }
+                    }
+                } else {
+                    scene.remove(particle);
+                    particle.geometry.dispose();
+                    particle.material.dispose();
+                }
+            });
+            
+            return particles.filter(p => p.userData.progress < 1);
+        }
+        
+        // 清理粒子
+        function cleanupParticles() {
+            // 清除待执行的粒子生成定时器
+            particleTimeouts.forEach(timeout => clearTimeout(timeout));
+            particleTimeouts = [];
+
+            [...forwardParticles, ...backwardParticles].forEach(particle => {
+                scene.remove(particle);
+                if (particle.geometry) particle.geometry.dispose();
+                if (particle.material) particle.material.dispose();
+            });
+            forwardParticles = [];
+            backwardParticles = [];
+            
+            gradientArrows.forEach(arrow => {
+                scene.remove(arrow);
+                // 彻底清理 ArrowHelper
+                if (arrow.line) {
+                    if (arrow.line.geometry) arrow.line.geometry.dispose();
+                    if (arrow.line.material) arrow.line.material.dispose();
+                }
+                if (arrow.cone) {
+                    if (arrow.cone.geometry) arrow.cone.geometry.dispose();
+                    if (arrow.cone.material) arrow.cone.material.dispose();
+                }
+            });
+            gradientArrows = [];
+            clearInputFragments();
+        }
+        
+        // 动态更新箭头位置（网格布局）- 已废弃，由 drawFlowConnections 替代
+        function updateArrowPositions() {
+            drawFlowConnections();
+        }
+
+        // 绘制动态连接线
+        function drawFlowConnections() {
+            const svg = document.getElementById('flowConnections');
+            const container = document.getElementById('pseudocodeFlow');
+            const cards = document.querySelectorAll('.code-card');
+            
+            if (!svg || !container || cards.length === 0) return;
+            
+            // 清除旧内容
+            svg.innerHTML = '';
+            
+            // 定义连接关系 (0->1, 1->2, 2->3, 3->4, 4->5)
+            const connections = [
+                { from: 0, to: 1 },
+                { from: 1, to: 2 },
+                { from: 2, to: 3 },
+                { from: 3, to: 4 },
+                { from: 4, to: 5 }
+            ];
+            
+            connections.forEach((conn, index) => {
+                const fromCard = cards[conn.from];
+                const toCard = cards[conn.to];
+                if (!fromCard || !toCard) return;
+                
+                const fromRect = fromCard.getBoundingClientRect();
+                const toRect = toCard.getBoundingClientRect();
+                const containerRect = container.getBoundingClientRect();
+                
+                // 计算相对坐标
+                const startRect = {
+                    left: fromRect.left - containerRect.left,
+                    right: fromRect.right - containerRect.left,
+                    top: fromRect.top - containerRect.top,
+                    bottom: fromRect.bottom - containerRect.top,
+                    width: fromRect.width,
+                    height: fromRect.height,
+                    centerX: fromRect.left + fromRect.width / 2 - containerRect.left,
+                    centerY: fromRect.top + fromRect.height / 2 - containerRect.top
+                };
+                
+                const endRect = {
+                    left: toRect.left - containerRect.left,
+                    right: toRect.right - containerRect.left,
+                    top: toRect.top - containerRect.top,
+                    bottom: toRect.bottom - containerRect.top,
+                    width: toRect.width,
+                    height: toRect.height,
+                    centerX: toRect.left + toRect.width / 2 - containerRect.left,
+                    centerY: toRect.top + toRect.height / 2 - containerRect.top
+                };
+                
+                // 智能决定连接点和控制点
+                let p1 = { x: 0, y: 0 };
+                let p2 = { x: 0, y: 0 };
+                let cp1 = { x: 0, y: 0 };
+                let cp2 = { x: 0, y: 0 };
+                
+                const deltaX = endRect.centerX - startRect.centerX;
+                const deltaY = endRect.centerY - startRect.centerY;
+                
+                // 简单的方向判断逻辑
+                if (Math.abs(deltaX) > Math.abs(deltaY)) {
+                    // 主要在水平方向移动
+                    if (deltaX > 0) {
+                        // 右移 (Right -> Left)
+                        p1 = { x: startRect.right, y: startRect.centerY };
+                        p2 = { x: endRect.left, y: endRect.centerY };
+                    } else {
+                        // 左移 (Left -> Right)
+                        p1 = { x: startRect.left, y: startRect.centerY };
+                        p2 = { x: endRect.right, y: endRect.centerY };
+                    }
+                    // 水平控制点
+                    const cpOffset = Math.abs(p2.x - p1.x) * 0.5;
+                    cp1 = { x: p1.x + (deltaX > 0 ? cpOffset : -cpOffset), y: p1.y };
+                    cp2 = { x: p2.x - (deltaX > 0 ? cpOffset : -cpOffset), y: p2.y };
+                } else {
+                    // 主要在垂直方向移动
+                    if (deltaY > 0) {
+                        // 下移 (Bottom -> Top)
+                        p1 = { x: startRect.centerX, y: startRect.bottom };
+                        p2 = { x: endRect.centerX, y: endRect.top };
+                    } else {
+                        // 上移 (Top -> Bottom)
+                        p1 = { x: startRect.centerX, y: startRect.top };
+                        p2 = { x: endRect.centerX, y: endRect.bottom };
+                    }
+                    // 垂直控制点
+                    const cpOffset = Math.abs(p2.y - p1.y) * 0.5;
+                    cp1 = { x: p1.x, y: p1.y + (deltaY > 0 ? cpOffset : -cpOffset) };
+                    cp2 = { x: p2.x, y: p2.y - (deltaY > 0 ? cpOffset : -cpOffset) };
+                }
+                
+                // 绘制路径
+                const d = `M ${p1.x} ${p1.y} C ${cp1.x} ${cp1.y}, ${cp2.x} ${cp2.y}, ${p2.x} ${p2.y}`;
+                
+                // 1. 背景虚线路径
+                const bgPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                bgPath.setAttribute('d', d);
+                bgPath.setAttribute('class', 'flow-path-bg');
+                svg.appendChild(bgPath);
+                
+                // 2. 前景动画路径
+                const fgPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                fgPath.setAttribute('d', d);
+                fgPath.setAttribute('class', 'flow-path');
+                fgPath.setAttribute('id', `flow-path-${index}`);
+                // 使用 pathLength=1 方便计算百分比
+                fgPath.setAttribute('pathLength', '1');
+                fgPath.style.strokeDasharray = '1 1';
+                fgPath.style.strokeDashoffset = '1'; // 初始隐藏
+                fgPath.style.stroke = '#ff6bff';
+                svg.appendChild(fgPath);
+                
+                // 3. 霓虹流光头部 (高亮光点)
+                const tip = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                tip.setAttribute('r', '5'); // 加大尺寸
+                tip.setAttribute('class', 'flow-tip');
+                tip.setAttribute('id', `flow-tip-${index}`);
+                svg.appendChild(tip);
+                
+                // 4. 箭头头部
+                const angle = Math.atan2(p2.y - cp2.y, p2.x - cp2.x);
+                const arrowSize = 8;
+                const arrowPoints = [
+                    `${p2.x},${p2.y}`,
+                    `${p2.x - arrowSize * Math.cos(angle - Math.PI/6)},${p2.y - arrowSize * Math.sin(angle - Math.PI/6)}`,
+                    `${p2.x - arrowSize * Math.cos(angle + Math.PI/6)},${p2.y - arrowSize * Math.sin(angle + Math.PI/6)}`
+                ];
+                
+                const arrowhead = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+                arrowhead.setAttribute('points', arrowPoints.join(' '));
+                arrowhead.setAttribute('class', 'flow-arrowhead');
+                arrowhead.setAttribute('id', `flow-arrowhead-${index}`);
+                svg.appendChild(arrowhead);
+            });
+        }
+
+        // 激活代码卡片和动态连线
+        function activateCodeCard(index, skipToIndex = null) {
+            console.log(`🎴 激活代码卡片 ${index}${skipToIndex ? ` (跳过到 ${skipToIndex})` : ''}`);
+
+            const cards = document.querySelectorAll('.code-card');
+            const arrows = document.querySelectorAll('.code-arrow:not(.skip-arrow)');
+            const skipArrow = document.querySelector('.code-arrow.skip-arrow');
+
+            console.log(`📊 找到 ${cards.length} 个卡片, ${arrows.length} 个箭头`);
+
+            if (cards.length === 0) {
+                console.warn('未找到代码卡片元素');
+                return;
+            }
+
+            // 激活当前卡片
+            cards.forEach((card, i) => {
+                if (i === index - 1) {
+                    card.classList.add('active');
+                    console.log(`✅ 激活卡片 ${i + 1}`);
+                } else {
+                    card.classList.remove('active');
+                }
+            });
+            
+            // 处理跳过步骤的情况
+            if (skipToIndex !== null && index === 3 && skipToIndex === 6) {
+                // 第三步猜对，跳过第四、五步，直接到第六步
+                arrows.forEach((arrow, i) => {
+                    if (i < 2) {
+                        // 激活前两个箭头（步骤1->2, 步骤2->3）
+                        arrow.classList.add('active');
+                    } else {
+                        arrow.classList.remove('active');
+                    }
+                });
+                // 显示并定位跳过箭头（步骤3->6）
+                if (skipArrow) {
+                    setTimeout(() => {
+                        const cards = document.querySelectorAll('.code-card');
+                        if (cards.length >= 6) {
+                            const card3 = cards[2]; // 第三步卡片
+                            const card6 = cards[5]; // 第六步卡片
+                            const rect3 = card3.getBoundingClientRect();
+                            const rect6 = card6.getBoundingClientRect();
+                            const flowRect = document.querySelector('.pseudocode-flow').getBoundingClientRect();
+                            
+                            const startX = rect3.right - flowRect.left;
+                            const endX = rect6.left - flowRect.left;
+                            const centerY = (rect3.top + rect3.bottom) / 2 - flowRect.top;
+                            const height = Math.max(100, Math.abs(centerY - (rect6.top + rect6.bottom) / 2 + flowRect.top));
+                            
+                            skipArrow.style.left = `${startX}px`;
+                            skipArrow.style.top = `${centerY - height / 2}px`;
+                            skipArrow.style.width = `${endX - startX}px`;
+                            skipArrow.style.height = `${height}px`;
+                            skipArrow.style.opacity = '1';
+                            skipArrow.classList.add('active');
+                            
+                            // 更新SVG路径以适应新的尺寸
+                            const svg = skipArrow.querySelector('svg');
+                            const path = skipArrow.querySelector('.arc-path');
+                            if (svg && path) {
+                                const width = endX - startX;
+                                const pathHeight = height;
+                                path.setAttribute('d', `M 0 ${pathHeight/2} Q ${width/2} -${pathHeight*0.3}, ${width} ${pathHeight/2}`);
+                                const arrowhead = skipArrow.querySelector('.arc-arrowhead');
+                                if (arrowhead) {
+                                    arrowhead.setAttribute('points', `${width-5},${pathHeight/2-5} ${width},${pathHeight/2} ${width-5},${pathHeight/2+5}`);
+                                }
+                            }
+                        }
+                    }, 100);
+                }
+            } else {
+                // 正常流程：动态显示箭头连线（只显示到当前步骤）
+                // 注意：箭头索引i对应从卡片(i+1)到卡片(i+2)的连线
+                let activatedCount = 0;
+                arrows.forEach((arrow, i) => {
+                    const path = arrow.querySelector('.arc-path');
+                    const arrowhead = arrow.querySelector('.arc-arrowhead');
+                    if (i < index - 1) {
+                        arrow.classList.add('active');
+                        // 更新激活箭头的渐变引用
+                        if (path) {
+                            path.setAttribute('stroke', `url(#arrowGradientActive${i})`);
+                        }
+                        if (arrowhead) {
+                            arrowhead.setAttribute('fill', `url(#arrowGradientActive${i})`);
+                        }
+                        activatedCount++;
+                        console.log(`➡️ 激活箭头 ${i} (从卡片 ${i + 1} 到卡片 ${i + 2})`);
+                    } else {
+                        arrow.classList.remove('active');
+                        // 恢复未激活状态的渐变
+                        if (path) {
+                            path.setAttribute('stroke', `url(#arrowGradient${i})`);
+                        }
+                        if (arrowhead) {
+                            arrowhead.setAttribute('fill', `url(#arrowGradient${i})`);
+                        }
+                    }
+                });
+                console.log(`📊 总共激活了 ${activatedCount} 个箭头（当前卡片：${index}）`);
+                
+                // 隐藏跳过箭头
+                if (skipArrow) {
+                    skipArrow.style.opacity = '0';
+                    skipArrow.classList.remove('active');
+                }
+            }
+            
+            // 动态定位普通箭头（延迟执行确保DOM已更新）
+            // 先立即更新一次，然后再延迟更新一次以确保位置正确
+            updateArrowPositions();
+            setTimeout(() => {
+                updateArrowPositions();
+                // 再次确保箭头状态正确（防止位置更新时状态丢失）
+                if (skipToIndex === null) {
+                    arrows.forEach((arrow, i) => {
+                        if (i < index - 1) {
+                            arrow.classList.add('active');
+                            // 更新激活箭头的渐变引用
+                            const path = arrow.querySelector('.arc-path');
+                            const arrowhead = arrow.querySelector('.arc-arrowhead');
+                            if (path) {
+                                path.setAttribute('stroke', `url(#arrowGradientActive${i})`);
+                            }
+                            if (arrowhead) {
+                                arrowhead.setAttribute('fill', `url(#arrowGradientActive${i})`);
+                            }
+                        } else {
+                            arrow.classList.remove('active');
+                            // 恢复未激活状态的渐变
+                            const path = arrow.querySelector('.arc-path');
+                            const arrowhead = arrow.querySelector('.arc-arrowhead');
+                            if (path) {
+                                path.setAttribute('stroke', `url(#arrowGradient${i})`);
+                            }
+                            if (arrowhead) {
+                                arrowhead.setAttribute('fill', `url(#arrowGradient${i})`);
+                            }
+                        }
+                    });
+                }
+            }, 50);
+        }
+        
+        // 设置当前步骤内部的完成度
+        function setStepProgress(value) {
+            stepProgress = Math.max(0, Math.min(1, value));
+            // 实时更新进度，使进度条更平滑
+            updateGlobalProgress();
+        }
+
+        function getEmojiTexture(icon) {
+            if (fragmentTextures[icon]) return fragmentTextures[icon];
+            const size = 256;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, size, size);
+            // 设置白色文字，确保在黑色背景上可见
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '200px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(icon, size / 2, size / 2 + 10);
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.needsUpdate = true;
+            fragmentTextures[icon] = texture;
+            return texture;
+        }
+
+        function spawnInputFragments(type) {
+            console.log(`💥 开始碎片化注入: ${type}`);
+            clearInputFragments();
+            const inputNeurons = neuronMeshes.filter(n => n.userData.layer === 0);
+            
+            if (!inputNeurons.length) {
+                console.warn('⚠️ 未找到输入层神经元');
+                return;
+            }
+            
+            if (!inputImageSprite) {
+                console.warn('⚠️ 输入图片不存在，尝试重新创建...');
+                createInputImage();
+                if (!inputImageSprite) {
+                    console.error('❌ 无法创建输入图片，碎片化注入失败');
+                    return;
+                }
+            }
+            
+            console.log(`📊 找到 ${inputNeurons.length} 个输入层神经元，将创建 ${Math.min(8, inputNeurons.length)} 个碎片`);
+            
+            const icon = type === 'dog' ? '🐶' : '🐱';
+            const texture = getEmojiTexture(icon);
+            
+            // 从输入图片位置开始，碎片化注入到各个输入层神经元
+            const startPosition = inputImageSprite.position.clone();
+            console.log(`📍 碎片起始位置: (${startPosition.x.toFixed(2)}, ${startPosition.y.toFixed(2)}, ${startPosition.z.toFixed(2)})`);
+            
+            // 创建碎片，每个神经元分配多个碎片，增加碎片量
+            const fragmentsPerNeuron = 4; // 每个神经元4个碎片
+            
+            inputNeurons.forEach((neuron, index) => {
+                // 计算该神经元对应的图片区域（简单的网格映射）
+                // 假设神经元索引映射到 4列 x 2行 的网格
+                const col = index % 4;
+                const row = Math.floor(index / 4); // 0 或 1
+                
+                // UV坐标系：(0,0)在左下角
+                // 我们希望 row 0 对应图片的上半部分，row 1 对应下半部分
+                // row 0: V range [0.5, 1.0]
+                // row 1: V range [0.0, 0.5]
+                const uStart = col * 0.25;
+                const vStart = 1.0 - (row + 1) * 0.5;
+                
+                for (let i = 0; i < fragmentsPerNeuron; i++) {
+                    // 创建碎片，从输入图片位置飞向对应的神经元
+                    const start = startPosition.clone().add(new THREE.Vector3(
+                        (Math.random() - 0.5) * 0.8, // 增加随机范围，使碎片更分散
+                        (Math.random() - 0.5) * 0.8,
+                        (Math.random() - 0.5) * 0.8
+                    ));
+                const target = neuron.position.clone().add(new THREE.Vector3(
+                    0,
+                    (Math.random() - 0.5) * 0.4,
+                    (Math.random() - 0.5) * 0.4
+                ));
+                    
+                    // 克隆纹理以设置不同的偏移和重复
+                    const fragmentTexture = texture.clone();
+                    fragmentTexture.needsUpdate = true;
+                    
+                    // 设置纹理显示区域（随机微调一点位置，模拟重叠）
+                    // 每个碎片显示 1/4 x 1/2 的区域
+                    fragmentTexture.repeat.set(0.25, 0.5);
+                    // 添加一点随机偏移，使碎片不完全一样
+                    const uOffset = uStart + (Math.random() - 0.5) * 0.05;
+                    const vOffset = vStart + (Math.random() - 0.5) * 0.05;
+                    fragmentTexture.offset.set(uOffset, vOffset);
+                
+                const material = new THREE.SpriteMaterial({
+                        map: fragmentTexture,
+                    transparent: true,
+                    depthWrite: false,
+                    depthTest: false,
+                    opacity: 0.95
+                });
+                const sprite = new THREE.Sprite(material);
+                    // 增大碎片大小
+                    const baseScale = 0.6 + Math.random() * 0.4; 
+                sprite.scale.set(baseScale, baseScale, baseScale);
+                sprite.position.copy(start);
+                    
+                    if (!scene) continue;
+                    
+                scene.add(sprite);
+                
+                inputFragments.push({
+                    sprite,
+                    start,
+                    end: target,
+                    progress: 0,
+                        speed: 0.01 + Math.random() * 0.01, 
+                        baseScale,
+                        angleOffset: Math.random() * Math.PI * 2,
+                        spiralRadius: 0.5 + Math.random() * 0.5
+                });
+                }
+            });
+            
+            // 图片不再隐藏，保持显示直到下一轮
+            
+            console.log(`✅ 成功创建 ${inputFragments.length} 个碎片`);
+        }
+
+        function updateInputFragments() {
+            inputFragments = inputFragments.filter(fragment => {
+                fragment.progress += fragment.speed;
+                if (fragment.progress >= 1) {
+                    scene.remove(fragment.sprite);
+                    fragment.sprite.material.dispose();
+                    return false;
+                }
+                
+                // 使用缓动函数让移动更自然（先慢后快）
+                const t = fragment.progress * fragment.progress; // Quadratic ease in
+                
+                // 基础直线位置
+                const basePos = new THREE.Vector3().lerpVectors(fragment.start, fragment.end, t);
+                
+                // 添加螺旋效果
+                // 随着接近目标，螺旋半径减小
+                const currentRadius = fragment.spiralRadius * (1 - t);
+                const angle = fragment.angleOffset + t * Math.PI * 4; // 旋转两圈
+                
+                // 在垂直于运动方向的平面上旋转
+                // 简单起见，假设运动主要是X方向，我们在YZ平面旋转
+                basePos.y += Math.cos(angle) * currentRadius;
+                basePos.z += Math.sin(angle) * currentRadius;
+                
+                fragment.sprite.position.copy(basePos);
+                
+                // 透明度和缩放动画
+                fragment.sprite.material.opacity = Math.max(0, 1 - t * 0.5); // 保持一定的可见度直到最后
+                const scaleFactor = fragment.baseScale * (1 - t * 0.5); // 稍微变小
+                fragment.sprite.scale.setScalar(scaleFactor);
+                
+                return true;
+            });
+        }
+
+        function clearInputFragments() {
+            inputFragments.forEach(fragment => {
+                scene.remove(fragment.sprite);
+                // 关键：清理克隆的纹理，防止内存泄漏
+                if (fragment.sprite.material.map) {
+                    fragment.sprite.material.map.dispose();
+                }
+                fragment.sprite.material.dispose();
+            });
+            inputFragments = [];
+        }
+        
+        // 更新进度条（显示当前step进度，0-100，每个epoch循环）
+        // 注意：进度条的实际更新由startSmoothProgressUpdate()基于时间完成
+        // 这个函数只更新文本信息，不更新进度条位置
+        function updateGlobalProgress() {
+            if (!isTrainingStarted) {
+                // 未开始训练时，显示0进度
+                const epochProgressBar = document.getElementById('timelineEpochProgressBar');
+                if (epochProgressBar) epochProgressBar.style.width = '0%';
+                const epochIndicator = document.getElementById('timelineEpochIndicator');
+                if (epochIndicator) epochIndicator.style.left = '0%';
+                return;
+            }
+            
+            // 计算当前step的进度（用于显示文本信息）
+            const stepProgressInCurrentStep = (currentStep + stepProgress) / totalSteps; // 当前step内的进度（0-1）
+            const currentStepPosition = (currentStepInEpoch + stepProgressInCurrentStep) / STEPS_PER_EPOCH; // 当前step在整个epoch中的位置（0-1）
+            
+            // 更新状态信息（实时同步）
+            const status = document.getElementById('timelineProgressStatus');
+            if (status) {
+                status.textContent = `Epoch: ${currentEpoch + 1}/${TOTAL_EPOCHS} · Step: ${currentStepInEpoch + 1}/${STEPS_PER_EPOCH}`;
+            }
+            
+            // 更新当前步骤信息（改为训练已用时）
+            const currentStepInfo = document.getElementById('timeline-current-step-info');
+            if (currentStepInfo && isTrainingStarted) {
+                const elapsed = isTraining ? (Date.now() - epochStartTime) : (pauseTimestamp ? pauseTimestamp - epochStartTime : 0);
+                // 限制 elapsed 不小于 0，且与实际流逝时间挂钩 (这里简单显示 epoch 耗时)
+                // 为了显示总训练时间，我们需要累加之前的 epoch 时间
+                const totalElapsed = (currentEpoch * EPOCH_DURATION) + Math.max(0, elapsed);
+                
+                const minutes = Math.floor(totalElapsed / 60000);
+                const seconds = Math.floor((totalElapsed % 60000) / 1000);
+                const timeString = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                currentStepInfo.textContent = `训练时长: ${timeString}`;
+            }
+            
+            // 更新全局进度信息（显示总体进度：5个epoch的总进度）
+            const overallProgress = (currentEpoch + currentStepPosition) / TOTAL_EPOCHS * 100;
+            const clampedOverallProgress = Math.max(0, Math.min(100, overallProgress));
+            const globalStepInfo = document.getElementById('timeline-global-step-info');
+            if (globalStepInfo) {
+                globalStepInfo.textContent = `总进度: ${clampedOverallProgress.toFixed(1)}%`;
+            }
+            
+            // 更新阶段标签（显示当前训练步骤名称）
+            const phasePill = document.getElementById('timeline-phase-pill');
+            if (phasePill) {
+                const phaseTitle = trainingSteps[currentStep]?.title || '进行中';
+                phasePill.innerHTML = `
+                    <span style="width:8px;height:8px;border-radius:999px;background:#4ef2ff;box-shadow:0 0 10px #4ef2ff;"></span>
+                    阶段：${phaseTitle}
+                `;
+            }
+        }
+        
+        // 更新场景标题
+        function updateSceneTitle(text) {
+            const title = document.getElementById('sceneTitle');
+            if (!title) return;
+            
+            title.textContent = text;
+            title.classList.add('show');
+            
+            if (sceneTitleTimeout) {
+                clearTimeout(sceneTitleTimeout);
+            }
+            sceneTitleTimeout = setTimeout(() => {
+                title.classList.remove('show');
+            }, 2000);
+        }
+        
+        // 显示错误
+        function showError() {
+            const error = document.getElementById('errorIndicator');
+            error.classList.add('show');
+            setTimeout(() => error.classList.remove('show'), 1000);
+        }
+        
+        // 更新进度
+        function updateProgress(epoch, step, totalSteps) {
+            const progress = ((epoch * totalSteps + step) / (10 * totalSteps)) * 100;
+            
+            const headerBar = document.getElementById('progressBar');
+            if (headerBar) {
+                headerBar.style.width = `${progress}%`;
+            }
+            
+            const status = document.getElementById('timelineProgressStatus');
+            if (status) {
+                status.textContent = `训练进度: ${Math.round(progress)}% · Epoch: ${epoch} · Step: ${step}`;
+            }
+        }
+        
+        // ========== 训练循环 ==========
+        
+        
+        // ========== 动画循环 ==========
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            animationTime += 0.01;
+            
+            // 更新控制器
+            if (controls) controls.update();
+            
+            // 更新粒子
+            forwardParticles = updateParticles(forwardParticles, 0.08);
+            backwardParticles = updateParticles(backwardParticles, 0.08);
+            updateInputFragments();
+            
+            // 更新输入图片动画（出现动画 + 轻微脉动效果）
+            if (inputImageSprite && inputImageSprite.visible) {
+                // 处理出现动画
+                if (inputImageSprite.userData.appearProgress < 1) {
+                    inputImageSprite.userData.appearProgress += 0.02;
+                    if (inputImageSprite.userData.appearProgress > 1) inputImageSprite.userData.appearProgress = 1;
+                }
+                
+                // 基础大小为 5.0 (用户要求比2.5大两倍)
+                const baseSize = 5.0;
+                const appearScale = Math.sin(inputImageSprite.userData.appearProgress * Math.PI / 2); // Ease out
+                const pulse = 0.95 + Math.sin(animationTime * 2) * 0.05;
+                
+                const finalScale = baseSize * appearScale * pulse;
+                inputImageSprite.scale.setScalar(finalScale);
+                inputImageSprite.material.opacity = inputImageSprite.userData.appearProgress;
+            }
+            
+            // 神经元呼吸效果（仅对未激活的神经元）
+            neuronMeshes.forEach((neuron, i) => {
+                if (neuron.scale.x === 1) {
+                    const baseScale = 1;
+                    const pulse = Math.sin(animationTime * 2 + i * 0.5) * 0.05;
+                    neuron.scale.setScalar(baseScale + pulse);
+                }
+                
+                // 更新边框透明度
+                if (neuron.userData.edges) {
+                    const opacity = 0.5 + Math.sin(animationTime + i * 0.3) * 0.3;
+                    neuron.userData.edges.material.opacity = Math.max(0.3, Math.min(0.9, opacity));
+                }
+            });
+            
+            // 连接线闪烁
+            connectionLines.forEach((line, i) => {
+                const opacity = 0.3 + Math.sin(animationTime + i * 0.1) * 0.1;
+                line.material.opacity = Math.max(0.2, Math.min(0.8, opacity));
+            });
+            
+            renderer.render(scene, camera);
+        }
+        
+        // 跳转到指定步骤
+        function goToStep(stepIndex, executeAnimation = true) {
+            if (stepIndex < 0 || stepIndex >= trainingSteps.length) return;
+            
+            currentStep = stepIndex;
+            const step = trainingSteps[stepIndex];
+            
+            // 更新步骤指示器
+            // document.getElementById('currentStepText').textContent = `步骤 ${stepIndex + 1} / ${trainingSteps.length}`;
+            
+            // 重置步骤进度
+            stepProgress = 0;
+            
+            // 按钮状态现在由训练状态管理
+            
+            // 现在动画由时间驱动的同步系统处理，不在这里执行场景动画
+            if (executeAnimation) {
+                updateSceneTitle(step.title);
+                console.log(`跳转到步骤 ${stepIndex + 1}: ${step.title}`);
+
+                // 更新进度（必须在训练开始时）
+                if (isTrainingStarted) {
+                    updateGlobalProgress();
+                }
+            }
+            
+            // 训练循环会自动处理步骤切换，不需要手动调度
+        }
+        
+        // 开始训练
+        function startTraining() {
+            if (isTrainingStarted) return;
+            
+            console.log('开始训练...');
+            
+            isTrainingStarted = true;
+            isTraining = true;
+            currentEpoch = 0;
+            currentStepInEpoch = 0;
+            currentStep = 0;
+            stepProgress = 0;
+            epochStartTime = Date.now(); // 记录epoch开始时间
+            pauseTimestamp = 0;
+            resetArrowStates();
+            
+            const startBtn = document.getElementById('startTrainingBtn');
+            if (startBtn) {
+                startBtn.disabled = true;
+                startBtn.textContent = '训练中...';
+            }
+            
+            // 启用控制按钮
+            const pauseBtn = document.getElementById('pauseTrainingBtn');
+            const restartBtn = document.getElementById('restartTrainingBtn');
+            if (pauseBtn) pauseBtn.disabled = false;
+            if (restartBtn) restartBtn.disabled = false;
+            
+            // 显示进度条
+            const progressEl = document.getElementById('timelineProgress');
+            if (progressEl) {
+                progressEl.style.display = 'block';
+            }
+            
+            // 开始完全同步的进度条和动画更新
+            startSynchronizedProgressUpdate();
+            
+            // 开始训练循环
+            startTrainingLoop();
+
+            // 立即执行第一个训练步骤，避免第一次等待
+            // 使用setTimeout确保DOM和3D场景已完全初始化
+            setTimeout(() => {
+                console.log('🚀 训练开始：执行第一个场景（输入场景）');
+                // 确保currentStep是0（输入场景）
+                currentStep = 0;
+            executeSceneForCurrentStep();
+            updateGlobalProgress();
+            }, 150);
+        }
+        
+        // 缓动函数：Sine Ease-out (先快后慢，流动感)
+        function easeOutSine(x) {
+            return Math.sin((x * Math.PI) / 2);
+        }
+
+        // 更新连接线进度动画
+        function updateArrowProgress(stepIndex, progress) {
+            const arrowIndex = stepIndex;
+            const totalConnections = 5; // 0->1 ... 4->5
+            
+            if (arrowIndex >= totalConnections) return;
+            
+            // 使用 Ease-out 让流动有冲劲然后缓缓到位
+            const easedProgress = easeOutSine(progress);
+            
+            // 1. 处理之前的路径（设为全满）
+            for(let i=0; i<arrowIndex; i++) {
+                const path = document.getElementById(`flow-path-${i}`);
+                const head = document.getElementById(`flow-arrowhead-${i}`);
+                const tip = document.getElementById(`flow-tip-${i}`);
+                
+                if(path) {
+                    path.style.strokeDashoffset = '0'; // 显示
+                    path.classList.remove('active'); // 停止脉冲
+                }
+                if(head) head.classList.add('active');
+                if(tip) tip.style.opacity = '0'; // 完成后隐藏光点
+            }
+            
+            // 2. 处理之后的路径（设为全空）
+            for(let i=arrowIndex+1; i<totalConnections; i++) {
+                const path = document.getElementById(`flow-path-${i}`);
+                const head = document.getElementById(`flow-arrowhead-${i}`);
+                const tip = document.getElementById(`flow-tip-${i}`);
+                
+                if(path) {
+                    path.style.strokeDashoffset = '1'; // 隐藏
+                    path.classList.remove('active');
+                }
+                if(head) head.classList.remove('active');
+                if(tip) tip.style.opacity = '0';
+            }
+            
+            // 3. 处理当前路径（根据进度填充）
+            const currentPath = document.getElementById(`flow-path-${arrowIndex}`);
+            const currentHead = document.getElementById(`flow-arrowhead-${arrowIndex}`);
+            const currentTip = document.getElementById(`flow-tip-${arrowIndex}`);
+            
+            if(currentPath) {
+                // progress 0 -> offset 1
+                // progress 1 -> offset 0
+                const offset = Math.max(0, Math.min(1, 1 - easedProgress));
+                currentPath.style.strokeDashoffset = offset;
+                currentPath.classList.add('active'); // 激活脉冲
+                
+                // 更新光点位置
+                if (currentTip) {
+                    try {
+                        const len = currentPath.getTotalLength();
+                        const point = currentPath.getPointAtLength(easedProgress * len);
+                        currentTip.setAttribute('cx', point.x);
+                        currentTip.setAttribute('cy', point.y);
+                        currentTip.style.opacity = '1';
+                    } catch (e) {
+                        // 某些情况下 getPointAtLength 可能失败
+                        // console.warn('Error getting point at length', e);
+                    }
+                }
+            }
+            
+            if(currentHead) {
+                if(easedProgress > 0.95) {
+                    currentHead.classList.add('active');
+                } else {
+                    currentHead.classList.remove('active');
+                }
+            }
+        }
+
+        // 开始完全同步的进度条和动画更新（每帧更新）
+        function startSynchronizedProgressUpdate() {
+            if (progressUpdateInterval) {
+                clearInterval(progressUpdateInterval);
+            }
+
+            let animationFrame = 0;
+
+            progressUpdateInterval = setInterval(() => {
+                if (!isTrainingStarted || !isTraining) {
+                    if (progressUpdateInterval) {
+                        clearInterval(progressUpdateInterval);
+                        progressUpdateInterval = null;
+                    }
+                    return;
+                }
+
+                animationFrame++;
+
+                // 计算当前epoch的时间进度（0-1）
+                const elapsed = Date.now() - epochStartTime;
+                const timeProgress = Math.min(1, elapsed / EPOCH_DURATION);
+
+                // 计算当前应该在哪个step（0-99）
+                let targetStepInEpoch = Math.floor(timeProgress * STEPS_PER_EPOCH);
+
+                // 如果超过100个step，说明需要切换到下一个epoch
+                let targetEpoch = currentEpoch;
+                let trainingCompleted = false;
+
+                if (targetStepInEpoch >= STEPS_PER_EPOCH) {
+                    targetEpoch = currentEpoch + 1;
+                    targetStepInEpoch = 0; // 重置step计数
+
+                    // 如果epoch也超过了总epoch数，表示训练完成
+                    if (targetEpoch >= TOTAL_EPOCHS) {
+                        // 停止训练
+                        trainingCompleted = true;
+                        targetEpoch = TOTAL_EPOCHS; // 保持在最大值
+                    }
+                }
+
+                // 检查是否完成训练
+                if (trainingCompleted) {
+                    if (progressUpdateInterval) {
+                        clearInterval(progressUpdateInterval);
+                        progressUpdateInterval = null;
+                    }
+                    isTraining = false;
+                    isTrainingStarted = false;
+                    
+                    // 更新UI状态为完成
+                    const status = document.getElementById('timelineProgressStatus');
+                    if (status) {
+                        status.textContent = '🎉 训练完成！现在您可以体验模型了';
+                        status.style.color = '#00ff9d';
+                        status.style.textShadow = '0 0 10px rgba(0, 255, 157, 0.5)';
+                    }
+                    
+                    const startBtn = document.getElementById('startTrainingBtn');
+                    if (startBtn) {
+                        startBtn.textContent = '✨ 开启模型体验';
+                        startBtn.disabled = false;
+                        startBtn.style.background = 'linear-gradient(90deg, #00ff9d, #4ef2ff)';
+                        startBtn.style.color = '#050510';
+                        // 绑定体验弹窗事件
+                        startBtn.onclick = openExperienceModal;
+                    }
+                    
+                    const pauseBtn = document.getElementById('pauseTrainingBtn');
+                    if (pauseBtn) pauseBtn.disabled = true;
+                    
+                    // 进度条满格
+                    const epochProgressBar = document.getElementById('timelineEpochProgressBar');
+                    if (epochProgressBar) epochProgressBar.style.width = '100%';
+                    const epochIndicator = document.getElementById('timelineEpochIndicator');
+                    if (epochIndicator) epochIndicator.style.left = '100%';
+                    
+                    return;
+                }
+
+                // 计算当前step内的进度（0-1）
+                const stepProgressInEpoch = (timeProgress * STEPS_PER_EPOCH) % STEPS_PER_EPOCH;
+                // 计算当前step内的进度（0-1），基于当前step的完成度
+                const progressInCurrentStep = stepProgressInEpoch - targetStepInEpoch;
+                // 确保progressInCurrentStep在0-1范围内
+                let normalizedProgress = Math.max(0, Math.min(1, progressInCurrentStep));
+                
+                // 定义卡片高亮占比 (80% 时间高亮，20% 时间流动)
+                const HIGHLIGHT_RATIO = 0.8;
+                
+                const rawStep = normalizedProgress * totalSteps;
+                const currentStepInt = Math.floor(rawStep);
+                const currentStepFraction = rawStep - currentStepInt;
+                
+                // 计算有效的流动进度 (0-1)
+                // 0 - HIGHLIGHT_RATIO: 卡片高亮，流动进度为0
+                // HIGHLIGHT_RATIO - 1: 卡片熄灭，流动进度 0->1
+                let effectiveProgress = 0;
+                let isHighlightPhase = true;
+                
+                if (currentStepFraction < HIGHLIGHT_RATIO) {
+                    effectiveProgress = 0;
+                    isHighlightPhase = true;
+                } else {
+                    effectiveProgress = (currentStepFraction - HIGHLIGHT_RATIO) / (1 - HIGHLIGHT_RATIO);
+                    isHighlightPhase = false;
+                }
+                
+                // 使用计算出的阶段和进度
+                const targetTrainingStep = Math.min(totalSteps - 1, currentStepInt);
+                
+                // 更新连接线动态效果
+                updateArrowProgress(targetTrainingStep, effectiveProgress);
+                
+                // 控制卡片高亮互斥
+                const cards = document.querySelectorAll('.code-card');
+                if (cards.length > targetTrainingStep) {
+                    const currentCard = cards[targetTrainingStep];
+                    if (currentCard) {
+                        if (isHighlightPhase) {
+                            if (!currentCard.classList.contains('active')) {
+                                currentCard.classList.add('active');
+                            }
+                        } else {
+                            if (currentCard.classList.contains('active')) {
+                                currentCard.classList.remove('active');
+                            }
+                        }
+                    }
+                }
+                
+                // 更新进度条 (当前Epoch进度)
+                const epochProgressBar = document.getElementById('timelineEpochProgressBar');
+                if (epochProgressBar) {
+                    // 使用时间进度 timeProgress (0-1) * 100
+                    epochProgressBar.style.width = `${timeProgress * 100}%`;
+                }
+                
+                const epochIndicator = document.getElementById('timelineEpochIndicator');
+                if (epochIndicator) {
+                    epochIndicator.style.left = `${timeProgress * 100}%`;
+                }
+
+                // 处理epoch变化
+                if (currentEpoch !== targetEpoch) {
+                    console.log(`切换到Epoch ${targetEpoch + 1}`);
+                    currentEpoch = targetEpoch;
+                    currentStepInEpoch = 0;
+                    currentStep = 0;
+                    epochStartTime = Date.now(); // 重置epoch开始时间
+
+                    // 重置进度条
+                    const epochProgressBar = document.getElementById('timelineEpochProgressBar');
+                    if (epochProgressBar) epochProgressBar.style.width = '0%';
+                    const epochIndicator = document.getElementById('timelineEpochIndicator');
+                    if (epochIndicator) epochIndicator.style.left = '0%';
+                }
+
+                // 处理step变化 - 每个新step开始时重置训练步骤计数并执行第一个步骤
+                if (currentStepInEpoch !== targetStepInEpoch) {
+                    console.log(`开始新的Step ${targetStepInEpoch + 1}`);
+                    currentStepInEpoch = targetStepInEpoch;
+                    // 重置训练步骤计数
+                    currentStep = 0;
+
+                    // 立即执行第一个训练步骤（输入步骤）
+                    console.log(`Step ${currentStepInEpoch + 1}: 执行训练步骤 1 (输入)`);
+                    executeSceneForCurrentStep();
+                    updateGlobalProgress();
+                }
+
+                // 处理后续训练步骤变化 - 随着时间推进依次执行后续步骤
+                // 确保当targetTrainingStep变化时，立即更新并执行对应场景
+                if (currentStep !== targetTrainingStep && targetTrainingStep >= 0) {
+                    // 避免在step刚开始时（targetTrainingStep=0且currentStep=0）重复执行
+                    // 但如果targetTrainingStep > 0，或者是在同一个step内切换步骤，都应该更新
+                    const shouldUpdate = targetTrainingStep > 0 || 
+                                       (targetTrainingStep === 0 && currentStepInEpoch === targetStepInEpoch && currentStep !== 0);
+                    
+                    if (shouldUpdate || (targetTrainingStep > currentStep)) {
+                        console.log(`Step ${currentStepInEpoch + 1}: 切换到训练步骤 ${targetTrainingStep + 1} (从步骤 ${currentStep + 1})`);
+                    currentStep = targetTrainingStep;
+
+                    // 执行对应的场景动画
+                    executeSceneForCurrentStep();
+
+                        // 更新进度
+                    updateGlobalProgress();
+                    }
+                }
+
+                // 每100帧更新一次动画（约1.67秒）
+                if (animationFrame % 100 === 0) {
+                    update3DAnimations();
+                }
+
+            }, 16); // 约60fps更新频率
+        }
+
+        // 根据当前步骤执行对应的3D场景
+        function executeSceneForCurrentStep() {
+            console.log(`🎯 执行场景步骤: ${currentStep + 1}, 当前输入: ${currentInput}, 当前预测: ${currentPrediction}`);
+
+            // 清理之前步骤的粒子特效，避免积累
+            cleanupParticles();
+
+            // 只重置神经元状态，不清除卡片（卡片由各个场景函数管理）
+            resetNeuralNetworkStateOnly();
+
+            switch (currentStep) {
+                case 0:
+                    console.log('📥 执行输入场景');
+                    executeInputScene();
+                    break;
+                case 1:
+                    console.log('🔄 执行前向传播场景');
+                    executeForwardScene();
+                    break;
+                case 2:
+                    console.log('🎯 执行输出场景');
+                    executeOutputScene();
+                    break;
+                case 3:
+                    console.log('↩️ 执行反向传播场景');
+                    executeBackwardScene();
+                    break;
+                case 4:
+                    console.log('📐 执行梯度计算场景');
+                    executeGradientScene();
+                    break;
+                case 5:
+                    console.log('🔧 执行权重更新场景');
+                    executeUpdateScene();
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        // 只重置神经元状态，不清除卡片
+        function resetNeuralNetworkStateOnly() {
+            clearInputFragments();
+            neuronMeshes.forEach(neuron => {
+                neuron.material.emissiveIntensity = 0.3;
+                neuron.scale.set(1, 1, 1);
+                neuron.userData.activation = 0;
+            });
+
+            connectionLines.forEach(line => {
+                line.material.opacity = 0.3;
+                line.material.color.setHex(0x4ef2ff);
+            });
+
+            // 只有当真正开始新的Epoch 0 Step 0时，或者需要完全重置时才重置预测结果
+            // 在训练过程中的步骤切换不重置预测卡片，因为可能在反向传播时还需要显示
+            if (currentEpoch === 0 && currentStepInEpoch === 0 && currentStep === 0) {
+                const outputResult = document.getElementById('outputResult');
+                if (outputResult) {
+                    outputResult.textContent = '-';
+                }
+                
+                const outputLabel = document.getElementById('outputLabel');
+                if (outputLabel) {
+                    outputLabel.textContent = '等待预测...';
+                }
+
+                // 重置3D预测卡片
+                if (predictionStatusSprite) {
+                    // 重新绘制初始占位状态
+                    const canvas = predictionStatusSprite.material.map.image;
+                    const ctx = canvas.getContext('2d');
+                    drawPredictionPlaceholder(ctx, canvas.width, canvas.height);
+                    predictionStatusSprite.material.map.needsUpdate = true;
+                    predictionStatusSprite.scale.set(5.0, 5.0, 1);
+                }
+                
+                // 重置输入图片状态
+                if (inputImageSprite) {
+                    inputImageSprite.visible = false;
+                }
+            }
+        }
+
+
+        // 更新3D动画
+        function update3DAnimations() {
+            // 脉动效果
+            neuronMeshes.forEach(neuron => {
+                if (neuron.material.emissiveIntensity > 0.3) {
+                    const pulse = Math.sin(Date.now() * 0.005) * 0.1;
+                    neuron.material.emissiveIntensity = Math.max(0.3, neuron.material.emissiveIntensity + pulse);
+                }
+                
+                // 训练过程中，神经元颜色轻微变动，模拟"逐渐固化"的过程
+                if (isTraining && !document.getElementById('timelineProgressStatus').textContent.includes('训练完成')) {
+                    // 只有当正在训练时才变色
+                    const time = Date.now() * 0.0005;
+                    const baseColor = neuron.userData.baseColor || neuron.material.color.clone();
+                    const hsl = {};
+                    baseColor.getHSL(hsl);
+                    
+                    // 随时间轻微偏移色相，幅度随训练进度减小（模拟固化）
+                    // epoch进度
+                    const progress = currentEpoch / TOTAL_EPOCHS; 
+                    const variationAmount = 0.05 * (1 - progress); // 越往后变动越小
+                    
+                    const newHue = hsl.h + Math.sin(time + neuron.userData.index) * variationAmount;
+                    neuron.material.color.setHSL(newHue, hsl.s, hsl.l);
+                }
+            });
+        }
+        
+        // 训练循环（简化版，因为动画现在由时间驱动）
+        function startTrainingLoop() {
+            // 训练循环现在主要用于处理epoch的切换
+            // 具体的动画和步骤执行由startSynchronizedProgressUpdate()处理
+        }
+        
+        // 暂停/继续训练
+        function toggleTraining() {
+            isTraining = !isTraining;
+            const startBtn = document.getElementById('startTrainingBtn');
+            const pauseBtn = document.getElementById('pauseTrainingBtn');
+
+            if (isTraining) {
+                if (pauseTimestamp) {
+                    const pausedDuration = Date.now() - pauseTimestamp;
+                    epochStartTime += pausedDuration;
+                    pauseTimestamp = 0;
+                }
+
+                if (startBtn) {
+                    startBtn.disabled = true;
+                    startBtn.textContent = '训练中...';
+                }
+                if (pauseBtn) {
+                    pauseBtn.textContent = '⏸️ 暂停训练';
+                }
+                // 继续训练循环
+                startSynchronizedProgressUpdate();
+            } else {
+                if (startBtn) {
+                    startBtn.disabled = true;
+                    startBtn.textContent = '训练已暂停';
+                }
+                if (pauseBtn) {
+                    pauseBtn.textContent = '▶️ 继续训练';
+                }
+                pauseTimestamp = Date.now();
+            }
+        }
+        
+        // 执行各个场景（与3D视窗联动）
+        function executeInputScene() {
+            console.log('📥 执行输入场景 - 激活卡片1');
+            stepProgress = 0;
+            updateGlobalProgress();
+            
+            // 清除之前的卡片高亮
+            clearAllCards();
+            // 确保激活第一个卡片并显示连线
+            activateCodeCard(1);
+            console.log('✅ 已调用activateCodeCard(1)');
+            setStepProgress(0.2);
+            
+            // 随机选择新的输入（猫或狗）
+            // 如果是第一次训练，保留初始显示的图片，否则随机生成
+            if (isFirstTrainingStep) {
+                isFirstTrainingStep = false;
+                console.log('🎨 保留初始输入图片:', currentInput);
+            } else {
+            currentInput = Math.random() > 0.5 ? 'cat' : 'dog';
+            }
+            
+            // 确保输入图片存在
+            if (!inputImageSprite) {
+                console.log('⚠️ 输入图片丢失，重新创建');
+                createInputImage();
+            }
+            
+            // 更新输入图片
+            updateInputImage(currentInput);
+            // 让图片碎片化注入到输入层神经元
+            spawnInputFragments(currentInput);
+            
+            // 激活输入层神经元
+            const inputNeurons = neuronMeshes.filter(n => n.userData.layer === 0);
+            if (inputNeurons.length === 0) {
+                console.warn('输入层神经元未找到');
+                return;
+            }
+            
+            inputNeurons.forEach((neuron, i) => {
+                setTimeout(() => {
+                    neuron.material.emissiveIntensity = 0.8;
+                    neuron.material.emissive.setHex(0x4ef2ff);
+                    neuron.userData.activation = 0.5 + Math.random() * 0.5;
+                    if (neuron.userData.edges) {
+                        neuron.userData.edges.material.opacity = 1.0;
+                        neuron.userData.edges.material.color.setHex(0x4ef2ff);
+                    }
+                    
+                    if (i === inputNeurons.length - 1) {
+                        setStepProgress(1);
+                    }
+                }, i * 50);
+            });
+        }
+        
+        function executeForwardScene() {
+            console.log('🔄 执行前向传播场景 - 激活卡片2');
+            clearAllCards();
+            activateCodeCard(2);
+            console.log('✅ 已调用activateCodeCard(2)');
+            setStepProgress(0.1);
+            
+            // 先确保输入层已激活
+            neuronMeshes
+                .filter(n => n.userData.layer === 0)
+                .forEach(neuron => {
+                    neuron.material.emissiveIntensity = 0.8;
+                    neuron.material.emissive.setHex(0x4ef2ff);
+                });
+            
+            // 创建前向传播粒子
+            setTimeout(() => {
+                createForwardParticles();
+                setStepProgress(0.6);
+            }, 400);
+            
+            // 激活隐藏层和输出层神经元
+            setTimeout(() => {
+                for (let l = 1; l < layers.length; l++) {
+                    const layerNeurons = neuronMeshes.filter(n => n.userData.layer === l);
+                    layerNeurons.forEach((neuron, i) => {
+                        setTimeout(() => {
+                            neuron.material.emissiveIntensity = 0.6;
+                            neuron.material.emissive.setHex(l === layers.length - 1 ? 0xff6bff : 0x9d4edd);
+                            neuron.userData.activation = 0.3 + Math.random() * 0.4;
+                            if (neuron.userData.edges) {
+                                neuron.userData.edges.material.opacity = 0.8;
+                                neuron.userData.edges.material.color.setHex(l === layers.length - 1 ? 0xff6bff : 0x9d4edd);
+                            }
+                            
+                            if (l === layers.length - 1 && i === layerNeurons.length - 1) {
+                                setStepProgress(1);
+                            }
+                        }, i * 30);
+                    });
+                }
+            }, 800);
+        }
+        
+        function executeOutputScene() {
+            console.log('🎯 执行输出场景 - 激活卡片3');
+            clearAllCards();
+            activateCodeCard(3);
+            console.log('✅ 已调用activateCodeCard(3)');
+            
+            const outputNeurons = neuronMeshes.filter(n => n.userData.layer === layers.length - 1);
+            const predictedIndex = Math.random() > 0.5 ? 1 : 0;
+            outputNeurons[predictedIndex].userData.activation = 0.8 + Math.random() * 0.2;
+            currentPrediction = predictedIndex === 0 ? 'cat' : 'dog';
+            
+            const isCorrect = currentPrediction === currentInput;
+            
+            setStepProgress(0.2);
+            
+            outputNeurons.forEach((neuron, i) => {
+                if (i === predictedIndex) {
+                    neuron.material.emissiveIntensity = 1.0;
+                    neuron.material.emissive.setHex(isCorrect ? 0x00ff9d : 0xff6bff);
+                    neuron.scale.set(1.5, 1.5, 1.5);
+                    if (neuron.userData.edges) {
+                        neuron.userData.edges.material.opacity = 1.0;
+                        neuron.userData.edges.material.color.setHex(isCorrect ? 0x00ff9d : 0xff6bff);
+                    }
+                } else {
+                    neuron.material.emissiveIntensity = 0.2;
+                    if (neuron.userData.edges) {
+                        neuron.userData.edges.material.opacity = 0.3;
+                    }
+                }
+            });
+            
+            const outputLabel = document.getElementById('outputLabel');
+            if (outputLabel) outputLabel.textContent = isCorrect ? '✓ 猜对了！' : '✗ 猜错了';
+            // 更新输出层标签高亮，显示预测的猫或狗，并区分成功/失败
+            updateOutputLabels(currentPrediction, isCorrect);
+            
+            // 更新3D预测状态显示
+            updatePredictionStatus(isCorrect);
+            
+            setTimeout(() => setStepProgress(1), 400);
+            
+            if (!isCorrect) {
+                showError();
+            }
+        }
+        
+        function executeBackwardScene() {
+            console.log('↩️ 执行反向传播场景 - 激活卡片4');
+            clearAllCards();
+            activateCodeCard(4);
+            console.log('✅ 已调用activateCodeCard(4)');
+            setStepProgress(0.2);
+            
+            const outputNeurons = neuronMeshes.filter(n => n.userData.layer === layers.length - 1);
+            const isCorrect = currentPrediction === currentInput;
+            const color = isCorrect ? 0x4ef2ff : 0xff4444;
+            
+            outputNeurons.forEach(neuron => {
+                neuron.material.emissiveIntensity = 0.9;
+                neuron.material.emissive.setHex(color);
+            });
+            
+            setTimeout(() => {
+                createBackwardParticles(color);
+                setStepProgress(0.7);
+            }, 400);
+            
+            setTimeout(() => {
+                connectionLines.forEach((line, i) => {
+                    setTimeout(() => {
+                        line.material.opacity = 0.6;
+                        line.material.color.setHex(color);
+                        
+                        if (i === connectionLines.length - 1) {
+                            setStepProgress(1);
+                        }
+                    }, i * 2);
+                });
+            }, 500);
+        }
+        
+        function executeGradientScene() {
+            console.log('📐 执行梯度计算场景 - 激活卡片5');
+            clearAllCards();
+            activateCodeCard(5);
+            console.log('✅ 已调用activateCodeCard(5)');
+            setStepProgress(0.3);
+            
+            createGradientArrows();
+            
+            const highlightColor = currentPrediction === currentInput ? 0x4ef2ff : 0xff6bff;
+            
+            connectionLines.forEach((line, i) => {
+                setTimeout(() => {
+                    line.material.opacity = 0.8;
+                    line.material.color.setHex(highlightColor);
+                    
+                    if (i === connectionLines.length - 1) {
+                        setStepProgress(1);
+                    }
+                }, i * 5);
+            });
+        }
+        
+        function executeUpdateScene() {
+            console.log('🔧 执行权重更新场景 - 激活卡片6');
+            clearAllCards();
+            activateCodeCard(6);
+            console.log('✅ 已调用activateCodeCard(6)');
+            setStepProgress(0.2);
+            
+            connectionLines.forEach((line, i) => {
+                setTimeout(() => {
+                    const newOpacity = 0.3 + Math.random() * 0.3;
+                    line.material.opacity = newOpacity;
+                    const intensity = 0.5 + Math.random() * 0.5;
+                    line.material.color.setHex(0x4ef2ff).multiplyScalar(intensity);
+                    
+                    if (i === connectionLines.length - 1) {
+                        setStepProgress(0.7);
+                    }
+                }, i * 5);
+            });
+            
+            setTimeout(() => {
+                neuronMeshes.forEach(neuron => {
+                    neuron.material.emissiveIntensity = 0.3;
+                    neuron.scale.set(1, 1, 1);
+                    
+                    // 模拟权重稳定过程：改变神经元基础颜色
+                    // 随着训练进行，颜色稍微变化（例如变得更亮或色相偏移），体现"进化"
+                    if (neuron.userData.baseColor) {
+                        // 随机微调色相，模拟变化
+                        const color = neuron.userData.baseColor.clone();
+                        const hsl = {};
+                        color.getHSL(hsl);
+                        // 色相稍微偏移，亮度稍微增加
+                        hsl.h = (hsl.h + (Math.random() - 0.5) * 0.05 + 1) % 1; 
+                        hsl.l = Math.min(0.8, hsl.l + 0.05); 
+                        
+                        neuron.material.color.setHSL(hsl.h, hsl.s, hsl.l);
+                        neuron.userData.baseColor.copy(neuron.material.color); // 更新基础颜色
+                    }
+                    
+                    if (neuron.userData.edges) {
+                        const layer = neuron.userData.layer;
+                        // 边框颜色跟随神经元颜色
+                        neuron.userData.edges.material.color.copy(neuron.material.color);
+                        neuron.userData.edges.material.opacity = 0.6;
+                    }
+                });
+                
+                setStepProgress(1);
+            }, 1000);
+        }
+        
+        // ========== 事件监听 ==========
+        
+        function setupEventListeners() {
+            // 窗口大小调整
+            window.addEventListener('resize', () => {
+                const canvas = document.getElementById('neuralNetworkCanvas');
+                const width = canvas.clientWidth;
+                const height = canvas.clientHeight;
+                
+                camera.aspect = width / height;
+                camera.updateProjectionMatrix();
+                renderer.setSize(width, height);
+            });
+            
+            // 开始训练按钮（支持暂停/继续）
+            const startBtn = document.getElementById('startTrainingBtn');
+            startBtn.addEventListener('click', () => {
+                if (!isTrainingStarted) {
+                    startTraining();
+                } else {
+                    toggleTraining();
+                }
+            });
+            
+            // 时间轴按钮
+            // 暂停训练按钮
+            document.getElementById('pauseTrainingBtn').addEventListener('click', () => {
+                if (isTrainingStarted) {
+                    if (isTraining) {
+                        // 暂停逻辑
+                        isTraining = false;
+                        const pauseBtn = document.getElementById('pauseTrainingBtn');
+                        pauseBtn.textContent = '▶️ 继续训练';
+                        pauseBtn.classList.add('paused');
+                        
+                        // 记录暂停时的时间戳
+                        pauseTimestamp = Date.now();
+                        
+                        // 清除定时器，真正停止进度更新
+                        if (progressUpdateInterval) {
+                            clearInterval(progressUpdateInterval);
+                            progressUpdateInterval = null;
+                        }
+                    } else {
+                        // 继续逻辑
+                        isTraining = true;
+                        const pauseBtn = document.getElementById('pauseTrainingBtn');
+                        pauseBtn.textContent = '⏸️ 暂停训练';
+                        pauseBtn.classList.remove('paused');
+                        
+                        // 调整epochStartTime，扣除暂停的时间段
+                        // 关键：确保从暂停的地方继续，而不是跳跃
+                        if (pauseTimestamp > 0) {
+                            const pauseDuration = Date.now() - pauseTimestamp;
+                            epochStartTime += pauseDuration;
+                            pauseTimestamp = 0;
+                        }
+                        
+                        // 重新启动定时器
+                        startSynchronizedProgressUpdate();
+                    }
+                }
+            });
+
+            // 重启训练按钮
+            document.getElementById('restartTrainingBtn').addEventListener('click', () => {
+                if (isTrainingStarted) {
+                    // 停止当前训练
+                    isTraining = false;
+                    isTrainingStarted = false; // 关键：重置训练开始标志
+                    if (progressUpdateInterval) {
+                        clearInterval(progressUpdateInterval);
+                        progressUpdateInterval = null;
+                    }
+
+                    // 重置所有状态
+                    currentEpoch = 0;
+                    currentStepInEpoch = 0;
+                    currentStep = 0;
+                    stepProgress = 0;
+                    epochStartTime = 0;
+                    pauseTimestamp = 0; // 关键：重置暂停时间戳
+
+                    // 重置UI
+                    const startBtn = document.getElementById('startTrainingBtn');
+                    const pauseBtn = document.getElementById('pauseTrainingBtn');
+                    const restartBtn = document.getElementById('restartTrainingBtn');
+                    const status = document.getElementById('timelineProgressStatus');
+                    
+                    if (status) {
+                        status.textContent = 'Epoch: 1/2 · Step: 1/10';
+                        status.style.color = '#4ef2ff';
+                        status.style.textShadow = '0 0 10px rgba(78, 242, 255, 0.5)';
+                    }
+
+                    startBtn.disabled = false;
+                    startBtn.textContent = '🚀 开始训练';
+                    startBtn.style.background = 'rgba(10, 14, 39, 0.95)'; // 恢复默认样式
+                    startBtn.style.color = '#4ef2ff';
+                    // 移除 onclick 事件 (防止覆盖 addEventListener)
+                    startBtn.onclick = null;
+                    
+                    pauseBtn.disabled = true;
+                    pauseBtn.textContent = '⏸️ 暂停训练';
+                    pauseBtn.classList.remove('paused');
+                    restartBtn.disabled = true;
+
+                    // 重置进度条和状态
+                    const epochProgressBar = document.getElementById('timelineEpochProgressBar');
+                    if (epochProgressBar) epochProgressBar.style.width = '0%';
+                    const epochIndicator = document.getElementById('timelineEpochIndicator');
+                    if (epochIndicator) epochIndicator.style.left = '0%';
+                    
+                    // 更新时间信息
+                    const currentStepInfo = document.getElementById('timeline-current-step-info');
+                    if (currentStepInfo) currentStepInfo.textContent = '训练时长: 00:00';
+
+                    // 重置神经网络
+                    resetNeuralNetwork();
+                    clearAllCards();
+                    
+                    // 强制重置连线
+                    const totalConnections = 5;
+                    for(let i=0; i<totalConnections; i++) {
+                        const path = document.getElementById(`flow-path-${i}`);
+                        const head = document.getElementById(`flow-arrowhead-${i}`);
+                        const tip = document.getElementById(`flow-tip-${i}`);
+                        
+                        if(path) {
+                            path.style.strokeDashoffset = '1';
+                            path.classList.remove('active');
+                        }
+                        if(head) head.classList.remove('active');
+                        if(tip) tip.style.opacity = '0';
+                    }
+
+                    // 隐藏进度条
+                    const progressEl = document.getElementById('timelineProgress');
+                    if (progressEl) progressEl.style.display = 'none';
+
+                    console.log('训练已重启');
+                    
+                    // 跳转回第一步，不执行动画
+                    goToStep(0, false);
+                }
+            });
+            
+            // 3D场景点击检测
+            setupNeuronClick();
+        }
+        
+        // 动态连线效果（不需要拖拽功能）
+        function updateCodeArrows() {
+            // 箭头连线由activateCodeCard函数控制，这里不需要额外处理
+        }
+        
+        // 设置神经元点击检测
+        function setupNeuronClick() {
+            const raycaster = new THREE.Raycaster();
+            const mouse = new THREE.Vector2();
+            
+            renderer.domElement.addEventListener('click', (event) => {
+                const rect = renderer.domElement.getBoundingClientRect();
+                mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+                mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+                
+                raycaster.setFromCamera(mouse, camera);
+                const intersects = raycaster.intersectObjects(neuronMeshes, false);
+                
+                if (intersects.length > 0) {
+                    const neuron = intersects[0].object;
+                    if (neuron.userData && neuron.userData.isNeuron) {
+                        const layer = neuron.userData.layer;
+                        const index = neuron.userData.index;
+                        showNeuronInfo(layer, index, neuron);
+                    }
+                }
+            });
+        }
+        
+        // 显示神经元信息 - 猫狗分类主题（在右侧栏显示）
+        function showNeuronInfo(layer, index, neuron) {
+            const contentEl = document.getElementById('neuronInfoDisplay');
+            const userData = neuron.userData;
+            
+            // 猫狗特征描述
+            const catDogFeatures = {
+                '输入层': [
+                    '这个神经元在观察图片的像素颜色',
+                    '这个神经元在检测图片的亮度变化',
+                    '这个神经元在识别图片的边缘线条',
+                    '这个神经元在分析图片的纹理细节',
+                    '这个神经元在捕捉图片的形状轮廓',
+                    '这个神经元在识别图片的颜色分布',
+                    '这个神经元在检测图片的对比度',
+                    '这个神经元在分析图片的整体结构'
+                ],
+                '隐藏层1': [
+                    '这个神经元学会了识别"毛茸茸的毛发"特征',
+                    '这个神经元学会了识别"尖尖的耳朵"特征',
+                    '这个神经元学会了识别"圆圆的眼睛"特征',
+                    '这个神经元学会了识别"长长的尾巴"特征',
+                    '这个神经元学会了识别"小巧的鼻子"特征',
+                    '这个神经元学会了识别"胡须"特征',
+                    '这个神经元学会了识别"脸型轮廓"特征',
+                    '这个神经元学会了识别"身体比例"特征',
+                    '这个神经元学会了识别"四肢特征"特征',
+                    '这个神经元学会了识别"颜色斑块"特征',
+                    '这个神经元学会了识别"纹理模式"特征',
+                    '这个神经元学会了识别"整体姿态"特征'
+                ],
+                '隐藏层2': [
+                    '这个神经元学会了组合"猫的特征"（尖耳朵+圆眼睛+小鼻子）',
+                    '这个神经元学会了组合"狗的特征"（长耳朵+椭圆眼睛+大鼻子）',
+                    '这个神经元学会了识别"猫的典型姿态"',
+                    '这个神经元学会了识别"狗的典型姿态"',
+                    '这个神经元学会了区分"猫的毛发质感"',
+                    '这个神经元学会了区分"狗的毛发质感"',
+                    '这个神经元学会了识别"猫的脸部比例"',
+                    '这个神经元学会了识别"狗的脸部比例"'
+                ],
+                '输出层': [
+                    '这个神经元代表"猫"！当它激活值很高时，神经网络认为图片里是猫。',
+                    '这个神经元代表"狗"！当它激活值很高时，神经网络认为图片里是狗。'
+                ]
+            };
+            
+            const layerName = userData.layerName || `第${layer}层`;
+            const features = catDogFeatures[layerName] || catDogFeatures['输入层'];
+            const featureText = features[index % features.length] || '这个神经元在学习识别猫和狗的特征';
+            
+            const pos = userData.position || { x: 0, y: 0, z: 0 };
+            
+            let outputLabel = '';
+            let neuronIcon = '🧠';
+            if (layer === layers.length - 1) {
+                outputLabel = index === 0 ? '🐱 猫' : '🐶 狗';
+                neuronIcon = index === 0 ? '🐱' : '🐶';
+            } else if (layer === 0) {
+                neuronIcon = '👁️';
+            } else {
+                neuronIcon = '🔍';
+            }
+            
+            // 生成伪参数
+            const weightCount = layer === 0 ? 0 : layers[layer - 1];
+            const bias = (Math.random() * 0.4 - 0.2).toFixed(4);
+            const weights = Array.from({length: Math.min(weightCount, 5)}, () => (Math.random() * 0.4 - 0.2).toFixed(3));
+            
+            // 创建封面canvas
+            const coverId = `neuronCover_${layer}_${index}`;
+            contentEl.innerHTML = `
+                <!-- 神经元封面 -->
+                <div class="neuron-cover">
+                    <canvas class="neuron-cover-canvas" id="${coverId}"></canvas>
+                </div>
+                
+                <!-- 层级位置 -->
+                <div class="neuron-info-section">
+                    <div class="neuron-info-label">层级位置</div>
+                    <div class="neuron-info-value">${layerName}${outputLabel ? ' · ' + outputLabel : ''} · 第 ${index + 1} 个神经元</div>
+                </div>
+                
+                <!-- 功能说明 -->
+                <div class="neuron-info-section">
+                    <div class="neuron-info-label">功能说明</div>
+                    <div class="neuron-info-description">
+                        <strong>这个神经元学到了什么</strong><br><br>
+                        ${featureText}
+                    </div>
+                </div>
+                
+                <!-- 参数信息 -->
+                <div class="neuron-params">
+                    <div class="neuron-info-label" style="margin-bottom: 10px;">参数信息</div>
+                    <div class="neuron-param-item">
+                        <span class="neuron-param-label">激活值</span>
+                        <span class="neuron-param-value">${userData.activation.toFixed(4)}</span>
+                    </div>
+                    <div class="neuron-param-item">
+                        <span class="neuron-param-label">偏置值 (bias)</span>
+                        <span class="neuron-param-value">${bias}</span>
+                    </div>
+                    ${weightCount > 0 ? `
+                    <div class="neuron-param-item">
+                        <span class="neuron-param-label">权重数量</span>
+                        <span class="neuron-param-value">${weightCount}</span>
+                    </div>
+                    <div class="neuron-param-item">
+                        <span class="neuron-param-label">权重示例</span>
+                        <span class="neuron-param-value">[${weights.join(', ')}${weightCount > 5 ? '...' : ''}]</span>
+                    </div>
+                    ` : ''}
+                    <div class="neuron-param-item">
+                        <span class="neuron-param-label">3D坐标</span>
+                        <span class="neuron-param-value">(${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}, ${pos.z.toFixed(1)})</span>
+                    </div>
+                </div>
+            `;
+            
+            // 绘制旋转的神经元封面
+            // 传递当前神经元的颜色
+            const neuronColorHex = '#' + neuron.material.color.getHexString();
+            setTimeout(() => {
+                drawNeuronCover(coverId, neuronColorHex, neuronIcon);
+            }, 10);
+        }
+        
+        // 绘制神经元封面（只保留一个球，不旋转）
+        function drawNeuronCover(canvasId, color, icon) {
+            const canvas = document.getElementById(canvasId);
+            if (!canvas) return;
+            
+            const ctx = canvas.getContext('2d');
+            const width = canvas.offsetWidth || 200;
+            const height = canvas.offsetHeight || 200;
+            canvas.width = width;
+            canvas.height = height;
+            
+            const centerX = width / 2;
+            const centerY = height / 2;
+            const neuronRadius = Math.min(width, height) * 0.2;
+            
+            // 使用传递进来的颜色
+            let neuronColor = color;
+            
+            // 绘制发光效果（外圈）
+            const gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, neuronRadius * 1.5);
+            gradient.addColorStop(0, neuronColor);
+            gradient.addColorStop(0.5, neuronColor + '80');
+            gradient.addColorStop(1, neuronColor + '00');
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, neuronRadius * 1.5, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 绘制神经元球体（3D效果）
+            const ballGradient = ctx.createRadialGradient(
+                centerX - neuronRadius * 0.3, 
+                centerY - neuronRadius * 0.3, 
+                0,
+                centerX, 
+                centerY, 
+                neuronRadius
+            );
+            ballGradient.addColorStop(0, neuronColor + 'FF');
+            ballGradient.addColorStop(1, neuronColor + 'CC');
+            ctx.fillStyle = ballGradient;
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, neuronRadius, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 绘制边框
+            ctx.strokeStyle = neuronColor;
+            ctx.lineWidth = 3;
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = neuronColor;
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, neuronRadius, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+        }
+        
+        // 重置神经网络
+        function resetNeuralNetwork() {
+            // 重置神经元状态
+            resetNeuralNetworkStateOnly();
+
+            // 重置所有代码卡片
+            clearAllCards();
+            resetArrowStates();
+        }
+        
+        // 清除所有代码卡片的高亮
+        function clearAllCards() {
+            document.querySelectorAll('.code-card').forEach(card => {
+                card.classList.remove('active');
+            });
+        }
+
+        function resetArrowStates() {
+            document.querySelectorAll('.code-arrow').forEach((arrow, i) => {
+                arrow.classList.remove('active');
+                
+                // 重置SVG属性
+                const path = arrow.querySelector('.arc-path');
+                const arrowhead = arrow.querySelector('.arc-arrowhead');
+                if(path) path.setAttribute('stroke', `url(#arrowGradient${i})`);
+                if(arrowhead) arrowhead.setAttribute('fill', `url(#arrowGradient${i})`);
+                
+                // 重置渐变定义
+                const gradient = document.getElementById(`arrowGradient${i}`);
+                if(gradient) {
+                    gradient.innerHTML = `
+                        <stop offset="0%" style="stop-color:#4ef2ff;stop-opacity:0.6" />
+                        <stop offset="50%" style="stop-color:#4ef2ff;stop-opacity:1" />
+                        <stop offset="100%" style="stop-color:#4ef2ff;stop-opacity:0.6" />
+                    `;
+                }
+            });
+        }
+        
+        // ========== 模型体验相关逻辑 ==========
+        
+        let cameraStream = null;
+        let recognitionInterval = null;
+        let recognitionModel = null; // COCO-SSD 模型
+        let isRecognizing = false; // 识别状态标志
+
+        function openExperienceModal() {
+            const modal = document.getElementById('experienceModal');
+            if (modal) {
+                modal.style.display = 'flex';
+                // 强制重绘
+                modal.offsetHeight; 
+                modal.classList.add('show');
+            }
+        }
+
+        function closeExperienceModal() {
+            const modal = document.getElementById('experienceModal');
+            if (modal) {
+                modal.classList.remove('show');
+                setTimeout(() => {
+                    modal.style.display = 'none';
+                    stopCamera(); // 关闭弹窗时停止摄像头
+                }, 300);
+            }
+        }
+
+        async function startCamera() {
+            // 如果摄像头已打开，则关闭
+            if (cameraStream) {
+                stopCamera();
+                return;
+            }
+
+            const placeholder = document.getElementById('cameraPlaceholder');
+            const video = document.getElementById('cameraFeed');
+            const overlay = document.getElementById('recognitionOverlay');
+            const openBtn = document.getElementById('openCameraBtn');
+            const resultPill = document.getElementById('resultPill');
+
+            if (openBtn) {
+                openBtn.textContent = '正在启动...';
+                openBtn.disabled = true;
+            }
+
+            // 更新状态显示
+            if (resultPill) {
+                const labelSpan = resultPill.querySelector('.result-label');
+                if (labelSpan) labelSpan.textContent = '正在初始化...';
+            }
+
+            try {
+                // 1. 打开摄像头
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { 
+                        facingMode: 'user',
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    } 
+                });
+                
+                cameraStream = stream;
+                video.srcObject = stream;
+                video.style.display = 'block';
+                placeholder.style.display = 'none';
+                overlay.style.display = 'block';
+
+                // 2. 等待视频加载完成
+                await new Promise((resolve) => {
+                    video.onloadedmetadata = () => {
+                        video.play();
+                        resolve();
+                    };
+                });
+
+                // 3. 加载模型（如果还未加载）
+                if (!recognitionModel) {
+                    if (resultPill) {
+                        const labelSpan = resultPill.querySelector('.result-label');
+                        if (labelSpan) labelSpan.textContent = '正在加载模型...';
+                    }
+                    const modelLoaded = await loadRecognitionModel();
+                    if (!modelLoaded) {
+                        // 模型加载失败，关闭摄像头
+                        stopCamera();
+                        return;
+                    }
+                }
+
+                // 4. 开始真实识别
+                if (openBtn) {
+                    openBtn.textContent = '🔌 关闭摄像头';
+                    openBtn.disabled = false;
+                }
+                startRealRecognition();
+
+            } catch (err) {
+                console.error("无法打开摄像头:", err);
+                alert("无法访问摄像头，请确保已授予权限。\n错误信息: " + err.message);
+                if (openBtn) {
+                    openBtn.textContent = '🔌 打开摄像头';
+                    openBtn.disabled = false;
+                }
+                if (resultPill) {
+                    const labelSpan = resultPill.querySelector('.result-label');
+                    if (labelSpan) labelSpan.textContent = '初始化失败';
+                }
+            }
+        }
+
+        // 加载 COCO-SSD 模型
+        async function loadRecognitionModel() {
+            try {
+                console.log('正在加载 COCO-SSD 模型...');
+                recognitionModel = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+                console.log('模型加载完成');
+                return true;
+            } catch (err) {
+                console.error('模型加载失败:', err);
+                alert('模型加载失败，请检查网络连接。\n错误信息: ' + err.message);
+                return false;
+            }
+        }
+
+        function stopCamera() {
+            // 停止识别循环
+            isRecognizing = false;
+            
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(track => track.stop());
+                cameraStream = null;
+            }
+            
+            if (recognitionInterval) {
+                clearInterval(recognitionInterval);
+                recognitionInterval = null;
+            }
+
+            // 重置UI
+            const placeholder = document.getElementById('cameraPlaceholder');
+            const video = document.getElementById('cameraFeed');
+            const overlay = document.getElementById('recognitionOverlay');
+            const openBtn = document.getElementById('openCameraBtn');
+            const resultPill = document.getElementById('resultPill');
+
+            if (video) {
+                video.srcObject = null;
+                video.style.display = 'none';
+            }
+            if (placeholder) placeholder.style.display = 'flex';
+            if (overlay) overlay.style.display = 'none';
+            if (openBtn) {
+                openBtn.textContent = '🔌 打开摄像头';
+                openBtn.disabled = false;
+            }
+            
+            // 重置结果标签
+            if (resultPill) {
+                resultPill.className = 'result-pill';
+                resultPill.querySelector('.result-emoji').textContent = '🔍';
+                resultPill.querySelector('.result-label').textContent = '识别中...';
+                resultPill.querySelector('.result-confidence').textContent = 'Confidence: --%';
+            }
+        }
+
+        // 使用真实模型进行识别
+        async function startRealRecognition() {
+            if (recognitionInterval) {
+                clearInterval(recognitionInterval);
+            }
+            if (!recognitionModel) {
+                console.error('模型未加载，无法开始识别');
+                return;
+            }
+
+            const video = document.getElementById('cameraFeed');
+            const resultPill = document.getElementById('resultPill');
+            if (!video || !resultPill) return;
+
+            isRecognizing = true;
+            const emojiSpan = resultPill.querySelector('.result-emoji');
+            const labelSpan = resultPill.querySelector('.result-label');
+            const confSpan = resultPill.querySelector('.result-confidence');
+
+            // 初始状态
+            resultPill.className = 'result-pill';
+            emojiSpan.textContent = '🔍';
+            labelSpan.textContent = '识别中...';
+            confSpan.textContent = 'Confidence: --%';
+
+            let isProcessing = false; // 防止并发处理
+
+            // 识别函数
+            async function classifyFrame() {
+                if (!isRecognizing || !recognitionModel || !video || isProcessing) return;
+
+                isProcessing = true;
+                try {
+                    // 使用 COCO-SSD 模型检测当前视频帧
+                    const predictions = await recognitionModel.detect(video);
+
+                    // 只保留猫和狗的检测结果
+                    const catDog = predictions.filter(p => p.class === 'cat' || p.class === 'dog');
+
+                    if (catDog.length > 0) {
+                        // 取置信度最高的结果
+                        catDog.sort((a, b) => b.score - a.score);
+                        const top = catDog[0];
+                        
+                        const label = top.class === 'cat' ? '猫 (Cat)' : '狗 (Dog)';
+                        const emoji = top.class === 'cat' ? '🐱' : '🐶';
+                        const score = (top.score * 100).toFixed(1);
+                        const color = top.class === 'cat' ? '#4ef2ff' : '#ff8c42';
+
+                        // 更新UI
+                        resultPill.className = `result-pill ${top.class}`;
+                        emojiSpan.textContent = emoji;
+                        labelSpan.textContent = label;
+                        labelSpan.style.color = color;
+                        confSpan.textContent = `Confidence: ${score}%`;
+                    } else {
+                        // 没有检测到猫或狗
+                        resultPill.className = 'result-pill';
+                        emojiSpan.textContent = '❔';
+                        labelSpan.textContent = '未识别为猫或狗';
+                        labelSpan.style.color = '#fff';
+                        confSpan.textContent = 'Confidence: --%';
+                    }
+                } catch (err) {
+                    console.error('识别过程中出错:', err);
+                    // 出错时显示识别中状态
+                    resultPill.className = 'result-pill';
+                    emojiSpan.textContent = '🤔';
+                    labelSpan.textContent = '分析中...';
+                    labelSpan.style.color = '#fff';
+                    confSpan.textContent = 'Processing...';
+                } finally {
+                    isProcessing = false;
+                }
+
+                // 继续下一帧（每800ms识别一次，平衡性能和流畅度）
+                if (isRecognizing) {
+                    setTimeout(classifyFrame, 800);
+                }
+            }
+
+            // 开始识别循环
+            classifyFrame();
+        }
+
+        // 保留旧的模拟函数名，但实际不再使用（为了兼容性）
+        function startSimulation() {
+            // 如果模型已加载，使用真实识别；否则提示加载模型
+            if (recognitionModel) {
+                startRealRecognition();
+            } else {
+                console.warn('模型未加载，请先打开摄像头');
+            }
+        }
+
+        function startFireworks() {
+            const canvas = document.getElementById('fireworksCanvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const particles = [];
+            const colors = ['#ff6bff', '#4ef2ff', '#ffd700', '#ff4444', '#00ff9d'];
+
+            function createParticle(x, y) {
+                const count = 30 + Math.random() * 20;
+                for (let i = 0; i < count; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = Math.random() * 5 + 2;
+                    particles.push({
+                        x: x,
+                        y: y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        color: colors[Math.floor(Math.random() * colors.length)],
+                        alpha: 1,
+                        decay: Math.random() * 0.02 + 0.01,
+                        size: Math.random() * 3 + 2
+                    });
+                }
+            }
+
+            function animateFireworks() {
+                ctx.fillStyle = 'rgba(10, 14, 39, 0.2)'; // 拖尾效果
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                if (Math.random() < 0.05) { // 随机产生烟花
+                    createParticle(Math.random() * canvas.width, Math.random() * canvas.height * 0.6);
+                }
+
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.05; // 重力
+                    p.alpha -= p.decay;
+
+                    if (p.alpha <= 0) {
+                        particles.splice(i, 1);
+                        continue;
+                    }
+
+                    ctx.globalAlpha = p.alpha;
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+                requestAnimationFrame(animateFireworks);
+            }
+            animateFireworks();
+        }
+
+        function showCelebration() {
+            closeExperienceModal();
+            const overlay = document.getElementById('celebrationOverlay');
+            overlay.style.display = 'flex';
+            // 强制重绘
+            overlay.offsetHeight;
+            overlay.classList.add('show');
+            startFireworks();
+        }
+
+        function restartTrainingProcess() {
+            closeExperienceModal();
+            
+            // 触发重置逻辑（复用现有逻辑）
+            if (isTrainingStarted) {
+                // 停止当前训练
+                isTraining = false;
+                isTrainingStarted = false;
+                if (progressUpdateInterval) {
+                    clearInterval(progressUpdateInterval);
+                    progressUpdateInterval = null;
+                }
+
+                // 重置所有状态
+                currentEpoch = 0;
+                currentStepInEpoch = 0;
+                currentStep = 0;
+                stepProgress = 0;
+                epochStartTime = 0;
+                pauseTimestamp = 0;
+
+                // 重置UI
+                const startBtn = document.getElementById('startTrainingBtn');
+                const pauseBtn = document.getElementById('pauseTrainingBtn');
+                const restartBtn = document.getElementById('restartTrainingBtn');
+                const status = document.getElementById('timelineProgressStatus');
+                
+                if (status) {
+                    status.textContent = 'Epoch: 1/2 · Step: 1/10';
+                    status.style.color = '#4ef2ff';
+                    status.style.textShadow = '0 0 10px rgba(78, 242, 255, 0.5)';
+                }
+
+                startBtn.disabled = false;
+                startBtn.textContent = '🚀 开始训练';
+                startBtn.style.background = 'rgba(10, 14, 39, 0.95)';
+                startBtn.style.color = '#4ef2ff';
+                startBtn.onclick = null; // 移除之前绑定的openExperienceModal
+                
+                pauseBtn.disabled = true;
+                pauseBtn.textContent = '⏸️ 暂停训练';
+                pauseBtn.classList.remove('paused');
+                restartBtn.disabled = true;
+
+                // 重置进度条
+                const epochProgressBar = document.getElementById('timelineEpochProgressBar');
+                if (epochProgressBar) epochProgressBar.style.width = '0%';
+                const epochIndicator = document.getElementById('timelineEpochIndicator');
+                if (epochIndicator) epochIndicator.style.left = '0%';
+                
+                const currentStepInfo = document.getElementById('timeline-current-step-info');
+                if (currentStepInfo) currentStepInfo.textContent = '训练时长: 00:00';
+
+                resetNeuralNetwork();
+                clearAllCards();
+                
+                // 隐藏进度条
+                const progressEl = document.getElementById('timelineProgress');
+                if (progressEl) progressEl.style.display = 'none';
+
+                goToStep(0, false);
+            }
+        }
+
+        // 绑定事件
+        document.addEventListener('DOMContentLoaded', () => {
+            // 确保init已经执行
+            // ... existing init call ...
+
+            const finishBtn = document.getElementById('finishExpBtn');
+            if (finishBtn) {
+                finishBtn.addEventListener('click', showCelebration);
+            }
+
+            const restartBtn = document.getElementById('restartExpBtn');
+            if (restartBtn) {
+                restartBtn.addEventListener('click', restartTrainingProcess);
+            }
+
+            const openCameraBtn = document.getElementById('openCameraBtn');
+            if (openCameraBtn) {
+                openCameraBtn.addEventListener('click', startCamera);
+            }
+            
+            // 点击模态框背景关闭（可选，如果只想通过按钮关闭可移除）
+            /*
+            const modal = document.getElementById('experienceModal');
+            if (modal) {
+                modal.addEventListener('click', (e) => {
+                    if (e.target === modal) {
+                        closeExperienceModal();
+                    }
+                });
+            }
+            */
+        });
+
+        // ========== 启动 ========== 
+        
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>

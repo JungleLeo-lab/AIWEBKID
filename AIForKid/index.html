@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>文心飞桨青少年人工智能学习平台</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- MediaPipe Hand Tracking -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <!-- 第一关：手势控制形状 -->
+    <div id="game-container" class="active">
+        <!-- 全屏摄像头背景 -->
+        <video id="video" autoplay playsinline></video>
+        <canvas id="canvas"></canvas>
+        
+        <!-- 游戏画布层 -->
+        <canvas id="game-canvas"></canvas>
+        
+        <!-- UI层 -->
+        <div class="ui-overlay">
+            <div class="header">
+                <h1>✨ 解锁飞桨青少年人工智能体验中心</h1>
+                <p class="instruction">用食指黏住 Ernie 图标，向右滑动解锁！</p>
+            </div>
+            
+            <div class="status-panel">
+                <div class="status-item">
+                    <span class="label">状态:</span>
+                    <span id="completed-count">0</span>/<span id="total-count">1</span>
+                </div>
+                <div class="status-item">
+                    <span class="label">手势:</span>
+                    <span id="hand-status">等待手势...</span>
+                </div>
+                <div class="status-item">
+                    <span class="label">提示:</span>
+                    <span id="gesture-hint">张开手掌</span>
+                </div>
+            </div>
+        </div>
+        
+        <button id="start-camera" class="btn-primary">✋ 开启摄像头开始挑战</button>
+        
+        <!-- 左下角 Powered By Ernie -->
+        <div class="powered-by">
+            Powered By <img src="2logo.png" alt="Ernie Logo" class="powered-by-logo">
+        </div>
+    </div>
+
+    <!-- 第二关：AI函数可视化 -->
+    <div id="ai-container">
+        <div class="header">
+            <h1>🤖 人工智能神经网络</h1>
+            <p class="instruction">探索函数曲线与神经元的奥秘</p>
+        </div>
+        
+        <div class="ai-content">
+            <!-- 左侧：函数图表 -->
+            <div class="left-panel">
+                <div class="chart-section">
+                    <h2>激活函数</h2>
+                    <canvas id="activation-chart"></canvas>
+                </div>
+                
+                <div class="function-controls">
+                    <label>
+                        <input type="radio" name="function" value="sigmoid" checked>
+                        Sigmoid
+                    </label>
+                    <label>
+                        <input type="radio" name="function" value="relu">
+                        ReLU
+                    </label>
+                    <label>
+                        <input type="radio" name="function" value="tanh">
+                        Tanh
+                    </label>
+                </div>
+                
+                <div class="chart-section">
+                    <h2>损失函数</h2>
+                    <canvas id="loss-chart"></canvas>
+                </div>
+            </div>
+            
+            <!-- 右侧：神经网络可视化 -->
+            <div class="right-panel">
+                <h2>神经网络结构</h2>
+                <canvas id="neural-network"></canvas>
+                
+                <div class="network-info">
+                    <h3>输出函数</h3>
+                    <div id="formula" class="formula">
+                        y = σ(w₁x₁ + w₂x₂ + w₃x₃ + b)
+                    </div>
+                    
+                    <div class="parameter-controls">
+                        <div class="control-group">
+                            <label>输入 x₁: <span id="x1-value">0.5</span></label>
+                            <input type="range" id="x1" min="-2" max="2" step="0.1" value="0.5">
+                        </div>
+                        <div class="control-group">
+                            <label>输入 x₂: <span id="x2-value">0.3</span></label>
+                            <input type="range" id="x2" min="-2" max="2" step="0.1" value="0.3">
+                        </div>
+                        <div class="control-group">
+                            <label>输入 x₃: <span id="x3-value">0.8</span></label>
+                            <input type="range" id="x3" min="-2" max="2" step="0.1" value="0.8">
+                        </div>
+                        <div class="output-display">
+                            输出: <span id="output-value">0.75</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <button id="back-to-game" class="btn-secondary">🔙 返回游戏</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>青少年人工智能学习地图</title>
+    <link rel="stylesheet" href="task.css">
+</head>
+<body>
+
+    <canvas id="star-canvas"></canvas>
+
+    <div class="app-shell">
+        <div class="header">
+            <h1>青少年人工智能学习地图</h1>
+            <p class="serif-text"> </p>
+            
+            <div class="stats-container">
+                <div class="stat-item">
+                    <div class="stat-value" data-target="8">0</div>
+                    <div class="stat-label">总实验数</div>
+                </div>
+                <div class="stat-divider"></div>
+                <div class="stat-item">
+                    <div class="stat-value highlight" data-target="2">0</div>
+                    <div class="stat-label">已解锁</div>
+                </div>
+                <div class="stat-divider"></div>
+                <div class="stat-item">
+                    <div class="stat-value" data-target="6">0</div>
+                    <div class="stat-label">待解锁</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="map-container">
+            <!-- Path SVG Layer - Simple visual connector -->
+            <!-- Note: This is a static decorative path, logic for complex dynamic paths is omitted for simplicity but visual style is kept -->
+            
+            <!-- Station 1: Image Classification -->
+            <a href="learn0.html" class="station-card">
+                <div class="card-number">Step 01</div>
+                <div class="card-icon pk-container">
+                    <span class="pk-item">🐱</span>
+                    <span class="pk-vs">VS</span>
+                    <span class="pk-item">🐶</span>
+                </div>
+                <div class="card-title">图像分类</div>
+                <div class="card-desc">猫狗大战，机器如何识图？</div>
+                <div class="status-badge unlocked">已解锁</div>
+            </a>
+
+            <!-- Station 2: Emotion Recognition (Unlocked) -->
+            <a href="learn0-1.html" class="station-card">
+                <div class="card-number">Step 02</div>
+                <div class="card-icon emotion-container">
+                    <div class="emotion-carousel">
+                        <div class="emotion-pos"><span class="emotion-item">😄</span></div>
+                        <div class="emotion-pos"><span class="emotion-item">😢</span></div>
+                        <div class="emotion-pos"><span class="emotion-item">😲</span></div>
+                        <div class="emotion-pos"><span class="emotion-item">😨</span></div>
+                        <div class="emotion-pos"><span class="emotion-item">🤢</span></div>
+                        <div class="emotion-pos"><span class="emotion-item">😠</span></div>
+                        <div class="emotion-pos"><span class="emotion-item">😄</span></div>
+                    </div>
+                </div>
+                <div class="card-title">表情识别</div>
+                <div class="card-desc">开心还是难过，AI懂你</div>
+                <div class="status-badge unlocked">已解锁</div>
+            </a>
+
+            <!-- Station 3: Object Detection -->
+            <a href="learn0-2.html" class="station-card">
+                <div class="card-number">Step 03</div>
+                <div class="card-icon detection-container">
+                    <div class="detection-bike">🚲</div>
+                    <div class="detection-box">
+                        <div class="detection-label">自行车</div>
+                    </div>
+                </div>
+                <div class="card-title">目标检测</div>
+                <div class="card-desc">在人群中一眼锁定你</div>
+                <div class="status-badge unlocked">已解锁</div>
+            </a>
+
+            <!-- Station 4: Speech Recognition -->
+            <div class="station-card locked">
+                <div class="card-number">Step 04</div>
+                <div class="card-icon">🎙️</div>
+                <div class="card-title">语音识别</div>
+                <div class="card-desc">听懂人类的语言</div>
+                <div class="status-badge locked">未解锁</div>
+                <div class="lock-overlay">
+                    <span class="lock-icon">🔒</span>
+                </div>
+            </div>
+
+            <!-- Station 5: OCR -->
+            <div class="station-card locked">
+                <div class="card-number">Step 05</div>
+                <div class="card-icon">📝</div>
+                <div class="card-title">文字识别</div>
+                <div class="card-desc">提取图片中的文字信息</div>
+                <div class="status-badge locked">未解锁</div>
+                <div class="lock-overlay">
+                    <span class="lock-icon">🔒</span>
+                </div>
+            </div>
+
+            <!-- Station 6: LLM -->
+            <div class="station-card locked">
+                <div class="card-number">Step 06</div>
+                <div class="card-icon">🧠</div>
+                <div class="card-title">大语言模型</div>
+                <div class="card-desc">通晓古今的智慧大脑</div>
+                <div class="status-badge locked">未解锁</div>
+                <div class="lock-overlay">
+                    <span class="lock-icon">🔒</span>
+                </div>
+            </div>
+
+            <!-- Station 7: Painting Model -->
+            <div class="station-card locked">
+                <div class="card-number">Step 07</div>
+                <div class="card-icon">🎨</div>
+                <div class="card-title">绘画模型</div>
+                <div class="card-desc">AI 成为艺术创作者</div>
+                <div class="status-badge locked">未解锁</div>
+                <div class="lock-overlay">
+                    <span class="lock-icon">🔒</span>
+                </div>
+            </div>
+
+            <!-- Station 8: Digital Human -->
+            <div class="station-card locked">
+                <div class="card-number">Step 08</div>
+                <div class="card-icon">👤</div>
+                <div class="card-title">数字人</div>
+                <div class="card-desc">虚拟与现实的完美融合</div>
+                <div class="status-badge locked">未解锁</div>
+                <div class="lock-overlay">
+                    <span class="lock-icon">🔒</span>
+                </div>
+            </div>
+
+        </div>
+        
+        <!-- Right Top Hover Preview -->
+        <div class="hover-preview-container">
+            <div class="hover-preview-content">
+                <div class="preview-icon"></div>
+                <div class="preview-title"></div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Card animation
+            const cards = document.querySelectorAll('.station-card');
+            cards.forEach((card, index) => {
+                card.style.opacity = '0';
+                card.style.transform = 'translateY(20px)';
+                setTimeout(() => {
+                    card.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
+                    card.style.opacity = '1';
+                    card.style.transform = 'translateY(0)';
+                }, index * 100);
+            });
+
+            // Number counting animation
+            const stats = document.querySelectorAll('.stat-value');
+            stats.forEach(stat => {
+                const target = parseInt(stat.getAttribute('data-target'));
+                const duration = 1500; // 1.5 seconds
+                const frameDuration = 1000 / 60;
+                const totalFrames = Math.round(duration / frameDuration);
+                let frame = 0;
+                
+                const easeOutQuad = t => t * (2 - t);
+                
+                const counter = setInterval(() => {
+                    frame++;
+                    const progress = frame / totalFrames;
+                    const currentCount = Math.round(easeOutQuad(progress) * target);
+                    
+                    stat.textContent = currentCount;
+                    
+                    if (frame === totalFrames) {
+                        clearInterval(counter);
+                        stat.textContent = target; // Ensure final value is exact
+                    }
+                }, frameDuration);
+            });
+        });
+
+        // Starry Sky Particle Effect
+        class Star {
+            constructor(canvas) {
+                this.canvas = canvas;
+                this.ctx = canvas.getContext('2d');
+                this.reset();
+            }
+
+            reset() {
+                this.x = Math.random() * this.canvas.width;
+                this.y = Math.random() * this.canvas.height;
+                this.z = Math.random() * 2; // Depth factor
+                this.size = Math.random() * 1.5;
+                this.speed = (Math.random() * 0.5 + 0.1) * (this.z + 0.5); // Parallax speed
+                this.opacity = Math.random() * 0.8 + 0.2;
+                this.fadeSpeed = Math.random() * 0.02 + 0.005;
+                this.fadingOut = Math.random() > 0.5;
+                
+                // Rainbow tint chance
+                const colors = ['#ffffff', '#ffe9c4', '#d4fbff', '#ffd4d4', '#e8d4ff'];
+                this.color = colors[Math.floor(Math.random() * colors.length)];
+            }
+
+            update() {
+                this.x -= this.speed;
+                if (this.x < 0) {
+                    this.x = this.canvas.width;
+                    this.y = Math.random() * this.canvas.height;
+                }
+
+                // Twinkle effect
+                if (this.fadingOut) {
+                    this.opacity -= this.fadeSpeed;
+                    if (this.opacity <= 0.2) {
+                        this.opacity = 0.2;
+                        this.fadingOut = false;
+                    }
+                } else {
+                    this.opacity += this.fadeSpeed;
+                    if (this.opacity >= 1) {
+                        this.opacity = 1;
+                        this.fadingOut = true;
+                    }
+                }
+            }
+
+            draw() {
+                this.ctx.beginPath();
+                this.ctx.arc(this.x, this.y, this.size * (this.z * 0.5 + 0.5), 0, Math.PI * 2);
+                this.ctx.fillStyle = this.color;
+                this.ctx.globalAlpha = this.opacity;
+                this.ctx.fill();
+                this.ctx.globalAlpha = 1.0;
+            }
+        }
+
+        const canvas = document.getElementById('star-canvas');
+        const ctx = canvas.getContext('2d');
+        let stars = [];
+        const STAR_COUNT = 200;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        function initStars() {
+            resizeCanvas();
+            stars = [];
+            for (let i = 0; i < STAR_COUNT; i++) {
+                stars.push(new Star(canvas));
+            }
+        }
+
+        function animateStars() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            stars.forEach(star => {
+                star.update();
+                star.draw();
+            });
+            requestAnimationFrame(animateStars);
+        }
+
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+            stars = []; // Optional: Reset stars on resize or just let them flow
+            for (let i = 0; i < STAR_COUNT; i++) {
+                stars.push(new Star(canvas));
+            }
+        });
+
+        initStars();
+        animateStars();
+        
+        // Hover Preview Logic
+        const previewContainer = document.querySelector('.hover-preview-content');
+        const previewIcon = document.querySelector('.preview-icon');
+        const previewTitle = document.querySelector('.preview-title');
+        const stationCards = document.querySelectorAll('.station-card');
+        
+        // Reset state
+        // Note: Default state is now HIDDEN (opacity 0 in CSS), so no default content needed
+        
+        stationCards.forEach(card => {
+            card.addEventListener('mouseenter', () => {
+                const title = card.querySelector('.card-title').innerText;
+                const isLocked = card.classList.contains('locked');
+                let iconHtml = '';
+                
+                if (isLocked) {
+                    // Locked State Preview
+                    iconHtml = `<div class="preview-locked-text">待解锁</div>`;
+                } else {
+                    // Unlocked State
+                    const pkContainer = card.querySelector('.pk-container');
+                    const emotionContainer = card.querySelector('.emotion-container');
+                    const detectionContainer = card.querySelector('.detection-container');
+
+                    if (pkContainer) {
+                        iconHtml = `
+                            <div class="preview-pk-container preview-animate">
+                                <span class="preview-pk-item">🐱</span>
+                                <span class="preview-pk-vs">VS</span>
+                                <span class="preview-pk-item">🐶</span>
+                            </div>
+                        `;
+                    } else if (emotionContainer) {
+                         iconHtml = `
+                            <div class="preview-emotion-container preview-animate">
+                                <div class="preview-emotion-carousel">
+                                    <div class="preview-emotion-pos"><span class="preview-emotion-item">😄</span></div>
+                                    <div class="preview-emotion-pos"><span class="preview-emotion-item">😢</span></div>
+                                    <div class="preview-emotion-pos"><span class="preview-emotion-item">😲</span></div>
+                                    <div class="preview-emotion-pos"><span class="preview-emotion-item">😨</span></div>
+                                    <div class="preview-emotion-pos"><span class="preview-emotion-item">🤢</span></div>
+                                    <div class="preview-emotion-pos"><span class="preview-emotion-item">😠</span></div>
+                                    <div class="preview-emotion-pos"><span class="preview-emotion-item">😄</span></div>
+                                </div>
+                            </div>
+                        `;
+                    } else if (detectionContainer) {
+                        iconHtml = `
+                            <div class="preview-detection-container preview-animate">
+                                <div class="preview-detection-bike">🚲</div>
+                                <div class="preview-detection-box">
+                                    <div class="preview-detection-label">自行车</div>
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        const icon = card.querySelector('.card-icon').innerText;
+                        iconHtml = icon;
+                    }
+                }
+                
+                previewIcon.innerHTML = iconHtml;
+                
+                if (isLocked) {
+                     previewTitle.style.display = 'none';
+                } else {
+                     previewTitle.innerText = title;
+                     previewTitle.style.display = 'block';
+                }
+                
+                previewContainer.style.opacity = '1';
+                previewContainer.style.transform = 'scale(1.1)'; 
+            });
+
+            card.addEventListener('mouseleave', () => {
+                // Just hide it on mouseleave
+                previewContainer.style.opacity = '0';
+                previewContainer.style.transform = 'scale(1)';
+            });
+        });
+
+    </script>
+</body>
+</html>
